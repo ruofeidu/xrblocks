@@ -14,18 +14,21 @@
 * limitations under the License.
 *
 * @file xrblocks.js
-* @version v0.24.0
-* @commitid e9af21d
-* @builddate 2026-10-25T10:29:44.537Z
+* @version v0.26.0
+* @commitid 0248b1f
+* @builddate 2026-12-25T00:44:20.846Z
 * @description XR Blocks SDK, built from source with the above commit ID.
 * @agent When using with Gemini to create XR apps, use **Gemini Canvas** mode,
 * and follow rules below:
 * 1. Include the following importmap for maximum compatibility:
 "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
 "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/",
-"@pmndrs/uikit": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit@1.0.64/dist/index.min.js",
-"@pmndrs/uikit-pub-sub": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit-pub-sub@1.0.64/dist/index.min.js",
-"@pmndrs/msdfonts": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.64/dist/index.min.js",
+"@pmndrs/uikit": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit@1.0.77/dist/index.min.js",
+"@pmndrs/uikit-pub-sub": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit-pub-sub@1.0.77/dist/index.min.js",
+"@pmndrs/msdfonts": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.77/dist/index.min.js",
+"@pmndrs/msdfonts/inter": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.77/dist/inter.js",
+"@pmndrs/msdfonts/": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.77/dist/",
+"zod": "https://cdn.jsdelivr.net/npm/zod@4.4.3/+esm",
 "@preact/signals-core": "https://cdn.jsdelivr.net/npm/@preact/signals-core@1.14.0/dist/signals-core.mjs",
 "yoga-layout/load": "https://cdn.jsdelivr.net/npm/yoga-layout@3.2.1/dist/src/load.js",
 "lit": "https://esm.sh/lit@3.3.1",
@@ -61,6 +64,13 @@ function isSerializerRenderer(renderer) {
 */
 function isWebGPURenderer(renderer) {
 	return renderer != null && typeof renderer === "object" && "isWebGPURenderer" in renderer && renderer.isWebGPURenderer === true;
+}
+/**
+* Returns whether `renderer` is a `THREE.WebGPURenderer` actively running on
+* its native WebGPU backend (rather than its WebGL2 `forceWebGL` backend).
+*/
+function isWebGPUBackendActive(renderer) {
+	return isWebGPURenderer(renderer) && "isWebGPUBackend" in renderer.backend && renderer.backend.isWebGPUBackend === true;
 }
 /**
 * Asserts that the provided renderer is a THREE.WebGLRenderer.
@@ -117,6 +127,6 @@ function disposeObjectChildren(object) {
 	}
 }
 //#endregion
-export { disposeRenderableResources as a, isWebGPURenderer as c, disposeObjectTree as i, isSerializerRenderer as l, disposeMeshResources as n, RendererHolder as o, disposeObjectChildren as r, assertWebGLRenderer as s, disposeMaterial as t };
+export { disposeRenderableResources as a, isWebGPUBackendActive as c, disposeObjectTree as i, isWebGPURenderer as l, disposeMeshResources as n, RendererHolder as o, disposeObjectChildren as r, assertWebGLRenderer as s, disposeMaterial as t, isSerializerRenderer as u };
 
 //# sourceMappingURL=ThreeDisposal.js.map

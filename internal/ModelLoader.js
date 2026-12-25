@@ -14,18 +14,21 @@
 * limitations under the License.
 *
 * @file xrblocks.js
-* @version v0.24.0
-* @commitid e9af21d
-* @builddate 2026-10-25T10:29:44.537Z
+* @version v0.26.0
+* @commitid 0248b1f
+* @builddate 2026-12-25T00:44:20.846Z
 * @description XR Blocks SDK, built from source with the above commit ID.
 * @agent When using with Gemini to create XR apps, use **Gemini Canvas** mode,
 * and follow rules below:
 * 1. Include the following importmap for maximum compatibility:
 "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
 "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/",
-"@pmndrs/uikit": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit@1.0.64/dist/index.min.js",
-"@pmndrs/uikit-pub-sub": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit-pub-sub@1.0.64/dist/index.min.js",
-"@pmndrs/msdfonts": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.64/dist/index.min.js",
+"@pmndrs/uikit": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit@1.0.77/dist/index.min.js",
+"@pmndrs/uikit-pub-sub": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit-pub-sub@1.0.77/dist/index.min.js",
+"@pmndrs/msdfonts": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.77/dist/index.min.js",
+"@pmndrs/msdfonts/inter": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.77/dist/inter.js",
+"@pmndrs/msdfonts/": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.77/dist/",
+"zod": "https://cdn.jsdelivr.net/npm/zod@4.4.3/+esm",
 "@preact/signals-core": "https://cdn.jsdelivr.net/npm/@preact/signals-core@1.14.0/dist/signals-core.mjs",
 "yoga-layout/load": "https://cdn.jsdelivr.net/npm/yoga-layout@3.2.1/dist/src/load.js",
 "lit": "https://esm.sh/lit@3.3.1",
@@ -40,14 +43,18 @@ physical world space, also add locomotion methods like pinch to teleport.
 or generate from primitive shapes of use vox formats for voxels or
 lego-styles.
 */
-import { C as getUIPresentationBounds, D as isUIElement, F as Script, M as resumeTransformScripts, N as suspendTransformScripts, O as isUIPresentationObject, P as MeshScript, S as getUIElementKind, _ as isSemanticControlDisabled, a as measureUICardMinContentWidth, d as isManipulationActionEnabled, f as normalizeManipulationConfig, g as isSemanticControl, h as getSemanticControl, i as measureUICardContentHeight, l as cloneScaleOptions, m as ManipulationAction, n as getResolvedUICardSize, p as normalizeRotationAxis, u as isHandleAction, w as getUIPresentationObject } from "./UICard.js";
-import { a as HAND_JOINT_IDX_CONNECTION_MAP, n as DEFAULT_DEVICE_CAMERA_WIDTH, r as HAND_BONE_IDX_CONNECTION_MAP } from "./constants.js";
-import { h as deepMerge, l as SimulatorOptions, m as deepFreeze, p as HAND_JOINT_NAMES } from "./HandPoses.js";
-import { c as isWebGPURenderer, i as disposeObjectTree, l as isSerializerRenderer, o as RendererHolder, r as disposeObjectChildren, s as assertWebGLRenderer, t as disposeMaterial } from "./ThreeDisposal.js";
+import { A as objectIsDescendantOf, B as isUIElement, C as cloneScaleOptions, D as normalizeRotationAxis, E as normalizeManipulationConfig, F as getUIElementKind, G as resumeTransformScripts, I as getUIPresentationBounds, J as Script, K as suspendTransformScripts, L as getUIPresentationObject, N as cloneUIStyle, O as ManipulationAction, P as collectUIRoots, T as isManipulationActionEnabled, X as isDefaultScriptMethod, a as closeDropdownsOutside, b as isSemanticControl, d as getResolvedUICardSize, l as CARD_ANCHORS, m as measureUICardMinContentWidth, n as updatePanelBackfaceVisibility, o as UIScrollView, p as measureUICardContentHeight, q as MeshScript, r as UIDropdown, u as UICard, v as getSemanticControl, w as isHandleAction, x as isSemanticControlDisabled, y as hasNonScriptSemanticControls } from "./PanelBackfaceVisibility.js";
+import { a as HAND_JOINT_IDX_CONNECTION_MAP, d as XR_BLOCKS_ASSETS_PATH, n as DEFAULT_DEVICE_CAMERA_WIDTH, r as HAND_BONE_IDX_CONNECTION_MAP } from "./constants.js";
+import { C as Hands, E as deepMerge, T as deepFreeze$1, b as DEFAULT_ENVIRONMENTS, g as copySimulatorOptionsOverrides, h as SimulatorOptions, p as SIMULATOR_PLANE_TRACKING_MODES, w as HAND_JOINT_NAMES, x as EMPTY_SIMULATOR_ENVIRONMENT } from "./HandPoses.js";
+import { c as isWebGPUBackendActive, i as disposeObjectTree, l as isWebGPURenderer, o as RendererHolder, r as disposeObjectChildren, s as assertWebGLRenderer, t as disposeMaterial, u as isSerializerRenderer } from "./ThreeDisposal.js";
+import { i as ensureWebGPUUIMaterials, w as glslFloat } from "./PanelMaterialFactory.js";
+import { t as RETICLE_GRADIENT_START_RATIO } from "./ReticleConstants.js";
+import { t as applyStylizedHandAppearance } from "./HandMeshVisual.js";
 import * as THREE from "three";
 import { FullScreenQuad, Pass } from "three/addons/postprocessing/Pass.js";
 import { XRControllerModelFactory } from "three/addons/webxr/XRControllerModelFactory.js";
 import { XRHandModelFactory } from "three/addons/webxr/XRHandModelFactory.js";
+import { XREstimatedLight } from "three/addons/webxr/XREstimatedLight.js";
 import { FontLoader } from "three/addons/loaders/FontLoader.js";
 import { TextGeometry } from "three/addons/geometries/TextGeometry.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
@@ -197,9 +204,9 @@ function parseBase64DataURL(dataURL) {
 }
 //#endregion
 //#region src/ai/AIOptions.ts
-const GEMINI_DEFAULT_FLASH_MODEL = "gemini-3.8-flash";
-const GEMINI_DEFAULT_LIVE_MODEL = "gemini-3.8-live";
-const GEMINI_DEFAULT_IMAGE_MODEL = "gemini-nano-banana-2.1";
+const GEMINI_DEFAULT_FLASH_MODEL = "gemini-4-hydrogen";
+const GEMINI_DEFAULT_LIVE_MODEL = "gemini-4-live";
+const GEMINI_DEFAULT_IMAGE_MODEL = "gemini-nano-banana-3";
 var GeminiOptions = class {
 	constructor() {
 		this.apiKey = "";
@@ -552,23 +559,31 @@ function partToInteractionContent(part) {
 	console.warn("Unsupported Gemini query part dropped from the input:", part);
 	return null;
 }
+/**
+* Wraps interaction content blocks in a `user_input` step for v1 compatibility.
+*/
+function toUserInputSteps(blocks) {
+	return blocks.length > 0 ? [{
+		type: "user_input",
+		content: blocks
+	}] : null;
+}
 function buildInteractionInput(input) {
 	if (!("type" in input)) return input.prompt;
 	switch (input.type) {
 		case "text": return input.text;
-		case "base64": return [{
-			type: "image",
-			mime_type: input.mimeType ?? "image/png",
-			data: input.base64
-		}];
-		case "uri":
-		case "multiPart": {
-			const blocks = (input.type === "uri" ? [{ fileData: {
-				fileUri: input.uri,
-				mimeType: input.mimeType
-			} }, ...input.text ? [{ text: input.text }] : []] : input.parts ?? []).map(partToInteractionContent).filter((block) => block !== null);
-			return blocks.length > 0 ? blocks : null;
+		case "base64": {
+			const block = partToInteractionContent({ inlineData: {
+				mimeType: input.mimeType ?? "image/png",
+				data: input.base64
+			} });
+			return block ? toUserInputSteps([block]) : null;
 		}
+		case "uri":
+		case "multiPart": return toUserInputSteps((input.type === "uri" ? [{ fileData: {
+			fileUri: input.uri,
+			mimeType: input.mimeType
+		} }, ...input.text ? [{ text: input.text }] : []] : input.parts ?? []).map(partToInteractionContent).filter((block) => block !== null));
 		default: return null;
 	}
 }
@@ -602,7 +617,9 @@ var Gemini = class extends BaseAIModel {
 	/**
 	* Shares a pending connection between concurrent starts. Stopping or disposing
 	* invalidates that start; any session returned later is closed and the start
-	* rejects with AbortError. The provider cannot be aborted before it returns.
+	* rejects with AbortError. A socket close during setup rejects promptly even
+	* if the SDK's connect promise stalls. The token provider cannot be aborted
+	* before it returns.
 	*/
 	async startLiveSession(params = {}, model) {
 		if (!this.isLiveAvailable()) throw new Error("Live API not available. Make sure @google/genai module is loaded.");
@@ -612,6 +629,12 @@ var Gemini = class extends BaseAIModel {
 		this.liveSessionStopped = false;
 		const isCurrent = () => generation === this.liveSessionGeneration;
 		const isRunning = () => isCurrent() && !this.liveSessionStopped;
+		let isConnecting = true;
+		let setupCloseEvent;
+		let rejectClosedDuringSetup;
+		const closedDuringSetup = new Promise((_, reject) => {
+			rejectClosedDuringSetup = reject;
+		});
 		const defaultConfig = {
 			responseModalities: [Modality.AUDIO],
 			speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Aoede" } } },
@@ -639,12 +662,21 @@ var Gemini = class extends BaseAIModel {
 				},
 				onclose: (event) => {
 					if (!isCurrent()) return;
+					if (isConnecting) {
+						isConnecting = false;
+						setupCloseEvent = event;
+						const closeError = isRunning() ? Object.assign(new Error(event.reason || `Live socket closed during setup (code ${event.code}).`), {
+							name: "GeminiLiveSessionClosedError",
+							code: event.code,
+							reason: event.reason
+						}) : new DOMException("Live session start cancelled.", "AbortError");
+						rejectClosedDuringSetup(closeError);
+					}
 					this.liveSessionStopped = true;
 					this.liveSessionPromise = void 0;
 					this.isLiveMode = false;
 					this.liveSession = void 0;
-					if (event.reason) console.warn("🔒 Live session closed:", event);
-					else console.warn("🔒 Live session closed without reason.");
+					console.warn("🔒 Live session closed:", event.code, event.reason);
 					if (this.liveCallbacks?.onclose) this.liveCallbacks.onclose(event);
 				}
 			},
@@ -654,7 +686,19 @@ var Gemini = class extends BaseAIModel {
 			try {
 				if (!isRunning()) throw new DOMException("Live session start cancelled.", "AbortError");
 				console.log("Connecting with params:", connectParams);
-				const session = await this.ai.live.connect(connectParams);
+				const liveClient = await this.createLiveClient();
+				if (!isRunning()) throw new DOMException("Live session start cancelled.", "AbortError");
+				const connection = liveClient.live.connect(connectParams);
+				connection.then((lateSession) => {
+					if (!setupCloseEvent) return;
+					try {
+						lateSession.close();
+					} catch (error) {
+						console.error("Failed to close a Gemini Live session returned after socket close:", error);
+					}
+				}, () => {});
+				const session = await Promise.race([connection, closedDuringSetup]);
+				isConnecting = false;
 				if (!isRunning()) {
 					session.close();
 					throw new DOMException("Live session start cancelled.", "AbortError");
@@ -669,10 +713,25 @@ var Gemini = class extends BaseAIModel {
 				console.error("❌ Failed to start live session:", error);
 				throw error;
 			} finally {
+				isConnecting = false;
 				if (isCurrent()) this.liveSessionPromise = void 0;
 			}
 		});
 		return this.liveSessionPromise;
+	}
+	/** Creates a Live-only client using an ephemeral token or API key. */
+	async createLiveClient() {
+		if (!GoogleGenAI) throw new Error("The '@google/genai' module is not loaded.");
+		if (!this.options.tokenProvider) return new GoogleGenAI({
+			apiKey: this.options.apiKey || "X",
+			httpOptions: { apiVersion: "v1beta" }
+		});
+		const token = await this.options.tokenProvider();
+		if (typeof token !== "string" || token.length === 0) throw new Error("Gemini tokenProvider must return a non-empty token.");
+		return new GoogleGenAI({
+			apiKey: token,
+			httpOptions: { apiVersion: "v1alpha" }
+		});
 	}
 	async stopLiveSession() {
 		this.closeLiveSession();
@@ -761,32 +820,42 @@ var Gemini = class extends BaseAIModel {
 		console.error("Failed to query with exponential backoff:", lastError);
 		return null;
 	}
-	async generate(prompt, type = "image", systemInstruction = "Generate an image", model = GEMINI_DEFAULT_IMAGE_MODEL) {
+	async generate(prompt, type = "image", systemInstruction = "Generate an image", model = GEMINI_DEFAULT_IMAGE_MODEL, options) {
 		if (!this.isAvailable()) return;
 		let contents;
-		if (Array.isArray(prompt)) contents = prompt.map((item) => {
-			if (typeof item === "string") {
-				if (item.startsWith("data:image/")) {
-					const [header, data] = item.split(",");
-					const mimeType = header.split(";")[0].split(":")[1];
-					return partToInteractionContent({ inlineData: {
-						mimeType,
-						data
-					} });
+		if (Array.isArray(prompt)) {
+			const wrapped = toUserInputSteps(prompt.map((item) => {
+				if (typeof item === "string") {
+					if (item.startsWith("data:image/")) {
+						const [header, data] = item.split(",");
+						const mimeType = header.split(";")[0].split(":")[1];
+						return partToInteractionContent({ inlineData: {
+							mimeType,
+							data
+						} });
+					}
+					return partToInteractionContent({ text: item });
 				}
-				return partToInteractionContent({ text: item });
-			}
-			return partToInteractionContent(item);
-		}).filter((block) => block !== null);
-		else contents = prompt;
+				return partToInteractionContent(item);
+			}).filter((block) => block !== null));
+			if (!wrapped) return;
+			contents = wrapped;
+		} else contents = prompt;
+		const imageFormat = { type: "image" };
+		if (options?.aspectRatio !== void 0) imageFormat.aspect_ratio = options.aspectRatio;
+		if (options?.imageSize !== void 0) imageFormat.image_size = options.imageSize;
+		if (options?.mimeType !== void 0) imageFormat.mime_type = options.mimeType;
+		if (options?.background !== void 0) imageFormat.background = options.background;
 		const params = {
 			model,
 			input: contents,
 			system_instruction: systemInstruction,
-			response_format: [{ type: "image" }],
+			response_format: [imageFormat],
 			store: false
 		};
-		const interaction = await this.ai.interactions.create(params);
+		if (options?.thinkingLevel !== void 0) params.generation_config = { thinking_level: options.thinkingLevel };
+		if (options?.mimeType === "image/png" || options?.background !== void 0) params.api_version = "v1beta";
+		const interaction = options?.signal ? await this.ai.interactions.create(params, { signal: options.signal }) : await this.ai.interactions.create(params);
 		if (type === "image") for (const step of interaction.steps ?? []) {
 			if (step.type !== "model_output") continue;
 			for (const block of step.content ?? []) if (block.type === "image" && block.data) return "data:" + (block.mime_type || "image/png") + ";base64," + block.data;
@@ -924,7 +993,9 @@ var AI = class extends Script {
 		const keyBypassesPrompt = resolvedKey.source === "url" || resolvedKey.source === "keys.json";
 		if (this.options.promptForApiKey && !keyBypassesPrompt && !isRunningInGeminiCanvas()) apiKey = await promptForApiKey(this.options.model, apiKey);
 		if (!apiKey || !this.isValidApiKey(apiKey)) {
+			const hasGeminiLiveTokenProvider = modelOptions instanceof GeminiOptions && !!modelOptions.tokenProvider;
 			if (isRunningInGeminiCanvas()) console.warn(`No explicit API key found for ${this.options.model}. Relying on Gemini Canvas host-injected credentials; if queries fail, verify your Google login or report bugs on GitHub.`);
+			else if (hasGeminiLiveTokenProvider) console.warn("No API key found for Gemini queries or image generation. Gemini Live will use tokenProvider; configure a key or server-side proxy for non-Live requests.");
 			else console.warn(`No valid API key found for ${this.options.model}. Provide one via AIOptions, the ?key= URL parameter, or keys.json; queries will fail until a key is configured.`);
 		}
 		modelOptions.apiKey = apiKey || "";
@@ -1038,9 +1109,9 @@ var AI = class extends Script {
 	isLiveAvailable() {
 		return this.model && "isLiveAvailable" in this.model && this.model.isLiveAvailable();
 	}
-	async generate(prompt, type = "image", systemInstruction = "Generate an image", model) {
+	async generate(prompt, type = "image", systemInstruction = "Generate an image", model, options) {
 		if (!this.isAvailable()) throw new Error("AI is not available. Check if it's enabled and properly initialized.");
-		if (this.model instanceof Gemini) return this.model.generate(prompt, type, systemInstruction, model);
+		if (this.model instanceof Gemini) return this.model.generate(prompt, type, systemInstruction, model, options);
 		throw new Error(`${this.options.model} does not support generate().`);
 	}
 	/**
@@ -1104,31 +1175,31 @@ const baseCaptureOptions = {
 		height: { ideal: 720 }
 	}
 };
-const xrDeviceCameraEnvironmentOptions = deepFreeze(new DeviceCameraOptions({
+const xrDeviceCameraEnvironmentOptions = deepFreeze$1(new DeviceCameraOptions({
 	...baseCaptureOptions,
 	videoConstraints: {
 		...baseCaptureOptions.videoConstraints,
 		facingMode: "environment"
 	}
 }));
-const xrDeviceCameraUserOptions = deepFreeze(new DeviceCameraOptions({
+const xrDeviceCameraUserOptions = deepFreeze$1(new DeviceCameraOptions({
 	...baseCaptureOptions,
 	videoConstraints: {
 		...baseCaptureOptions.videoConstraints,
 		facingMode: "user"
 	}
 }));
-const xrDeviceCameraEnvironmentContinuousOptions = deepFreeze(new DeviceCameraOptions({
+const xrDeviceCameraEnvironmentContinuousOptions = deepFreeze$1(new DeviceCameraOptions({
 	...xrDeviceCameraEnvironmentOptions,
 	willCaptureFrequently: true
 }));
-const xrDeviceCameraUserContinuousOptions = deepFreeze(new DeviceCameraOptions({
+const xrDeviceCameraUserContinuousOptions = deepFreeze$1(new DeviceCameraOptions({
 	...xrDeviceCameraUserOptions,
 	willCaptureFrequently: true
 }));
 //#endregion
 //#region src/camera/CameraParameterUtils.ts
-function intrinsicsToProjectionMatrix(K, width, height, near, far, target) {
+function intrinsicsToProjectionMatrix(K, width, height, near, far, target = new THREE.Matrix4()) {
 	const fx = K[0];
 	const fy = K[4];
 	const cx = K[2];
@@ -1141,6 +1212,25 @@ function intrinsicsToProjectionMatrix(K, width, height, near, far, target) {
 	const d = -(2 * far * near) / (far - near);
 	target.set(x, 0, a, 0, 0, y, b, 0, 0, 0, c, d, 0, 0, -1, 0);
 	return target;
+}
+const AURA_PROJECTION_MATRIX = intrinsicsToProjectionMatrix([
+	850,
+	0,
+	640,
+	0,
+	850,
+	360,
+	0,
+	0,
+	1
+], 1280, 720, .1, 1e3, new THREE.Matrix4());
+const AURA_CAMERA_POSE_POSITION = new THREE.Vector3(0, 0, -.06);
+const AURA_CAMERA_POSE_ROTATION = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0, "YXZ"));
+const AURA_CAMERA_POSE_SCALE = new THREE.Vector3(1, 1, 1);
+new THREE.Matrix4().compose(AURA_CAMERA_POSE_POSITION, AURA_CAMERA_POSE_ROTATION, new THREE.Vector3(1, 1, 1));
+function getAuraCameraPose(camera, _xrCameras, target) {
+	target.compose(AURA_CAMERA_POSE_POSITION, AURA_CAMERA_POSE_ROTATION, AURA_CAMERA_POSE_SCALE);
+	target.premultiply(camera.matrixWorld);
 }
 const MOOHAN_PROJECTION_MATRIX = intrinsicsToProjectionMatrix([
 	800,
@@ -1187,6 +1277,10 @@ const DEVICE_CAMERA_PARAMETERS = {
 		projectionMatrix: MOOHAN_PROJECTION_MATRIX,
 		getCameraPose: getMoohanCameraPose
 	},
+	aura: {
+		projectionMatrix: AURA_PROJECTION_MATRIX,
+		getCameraPose: getAuraCameraPose
+	},
 	quest3: {
 		projectionMatrix: QUEST_3_PROJECTION_MATRIX,
 		getCameraPose: getQuestCameraPose
@@ -1202,6 +1296,39 @@ const DEVICE_CAMERA_PARAMETERS = {
 */
 function detectDeviceCameraTarget(userAgent = typeof navigator !== "undefined" ? navigator.userAgent : "") {
 	return /OculusBrowser|Quest/i.test(userAgent) ? "quest3" : "galaxyxr";
+}
+/**
+* Resolves the {@link DEVICE_CAMERA_PARAMETERS} profile for this page: a
+* `?camera=<profile>` URL parameter (matched case-insensitively), then
+* `configured` (an exact key), then {@link detectDeviceCameraTarget}. Unknown
+* names are ignored with a console warning. `XRDeviceCamera` resolves its
+* `targetDevice` this way when it is created.
+* @param configured - The profile chosen in code, normally
+*     `options.deviceCamera.targetDevice`.
+*/
+function resolveDeviceCameraTarget(configured) {
+	const fromUrl = getUrlParameter("camera")?.trim();
+	if (fromUrl) {
+		const target = Object.keys(DEVICE_CAMERA_PARAMETERS).find((key) => key.toLowerCase() === fromUrl.toLowerCase());
+		if (target) return target;
+		warnUnknownDeviceCameraTarget(fromUrl, "?camera=");
+	}
+	if (configured) {
+		if (Object.hasOwn(DEVICE_CAMERA_PARAMETERS, configured)) return configured;
+		warnUnknownDeviceCameraTarget(configured, "targetDevice");
+	}
+	return detectDeviceCameraTarget();
+}
+/**
+* Throws unless `targetDevice` is a {@link DEVICE_CAMERA_PARAMETERS} key. Keys
+* are exact, so a different case or an inherited name such as `'toString'`
+* throws.
+*/
+function assertDeviceCameraTarget(targetDevice) {
+	if (!Object.hasOwn(DEVICE_CAMERA_PARAMETERS, targetDevice)) throw new Error(`Unknown device camera profile "${targetDevice}"; expected one of: ${Object.keys(DEVICE_CAMERA_PARAMETERS).join(", ")}.`);
+}
+function warnUnknownDeviceCameraTarget(name, source) {
+	console.warn(`[xrblocks] Ignoring unknown device camera profile "${name}" in ${source}; expected one of: ${Object.keys(DEVICE_CAMERA_PARAMETERS).join(", ")}.`);
 }
 function getDeviceCameraClipFromView(renderCamera, deviceCamera, targetDevice) {
 	if (deviceCamera.simulatorCamera) {
@@ -1272,7 +1399,7 @@ function getCameraParametersSnapshot(camera, xrCameras, deviceCamera, targetDevi
 	const clipFromView = getDeviceCameraClipFromView(camera, deviceCamera, targetDevice);
 	if (!clipFromView) throw new Error("Could not get clip from view");
 	return {
-		clipFromView,
+		clipFromView: clipFromView.clone(),
 		viewFromClip: clipFromView.clone().invert(),
 		worldFromClip: getDeviceCameraWorldFromClip(camera, xrCameras, deviceCamera, targetDevice),
 		worldFromView: getDeviceCameraWorldFromView(camera, xrCameras, deviceCamera, targetDevice)
@@ -1615,6 +1742,20 @@ var XRDeviceCamera = class XRDeviceCamera extends VideoStream {
 		this.mediaTexture_ = this.texture;
 		this.videoConstraints_ = options.videoConstraints ?? { facingMode: "environment" };
 		this.rgbToDepthParams = options.rgbToDepthParams ?? DEFAULT_RGB_TO_DEPTH_PARAMS;
+		this.targetDevice_ = resolveDeviceCameraTarget(options.targetDevice);
+	}
+	/**
+	* The `DEVICE_CAMERA_PARAMETERS` profile used for this camera's intrinsics
+	* and pose, resolved once from `?camera=`, `options.targetDevice` and the
+	* user agent (see `resolveDeviceCameraTarget`). Assign an exact profile key
+	* to switch it at runtime; unknown keys throw.
+	*/
+	get targetDevice() {
+		return this.targetDevice_;
+	}
+	set targetDevice(targetDevice) {
+		assertDeviceCameraTarget(targetDevice);
+		this.targetDevice_ = targetDevice;
 	}
 	/**
 	* Retrieves the list of available video input devices.
@@ -2048,6 +2189,259 @@ var XRDeviceCamera = class XRDeviceCamera extends VideoStream {
 	}
 };
 //#endregion
+//#region src/core/components/ScreenshotSynthesizer.ts
+const DEFAULT_CANVAS_WIDTH = 640;
+function flipBufferVertically(buffer, width, height) {
+	const bytesPerRow = width * 4;
+	const tempRow = new Uint8Array(bytesPerRow);
+	for (let y = 0; y < height / 2; y++) {
+		const topRowY = y;
+		const bottomRowY = height - 1 - y;
+		const topRowOffset = topRowY * bytesPerRow;
+		const bottomRowOffset = bottomRowY * bytesPerRow;
+		tempRow.set(buffer.subarray(topRowOffset, topRowOffset + bytesPerRow));
+		buffer.set(buffer.subarray(bottomRowOffset, bottomRowOffset + bytesPerRow), topRowOffset);
+		buffer.set(tempRow, bottomRowOffset);
+	}
+}
+/**
+* Writes `renderer.xr.isPresenting`. Both backends expose it, but the WebGPU
+* renderer's type marks the accessor read-only.
+*/
+function setXrPresenting(renderer, value) {
+	renderer.xr.isPresenting = value;
+}
+function isArrayRenderTarget(target) {
+	return target?.texture.isArrayTexture === true;
+}
+var PendingScreenshotRequest = class {
+	constructor(resolve, reject, overlayOnCamera) {
+		this.resolve = resolve;
+		this.reject = reject;
+		this.overlayOnCamera = overlayOnCamera;
+	}
+};
+var ScreenshotSynthesizer = class {
+	constructor() {
+		this.pendingScreenshotRequests = [];
+		this.virtualBuffer = /* @__PURE__ */ new Uint8Array();
+		this.virtualRealBuffer = /* @__PURE__ */ new Uint8Array();
+		this.renderTargetWidth = DEFAULT_CANVAS_WIDTH;
+		this.virtualCaptureInFlight = false;
+		this.virtualRealCaptureInFlight = false;
+	}
+	onAfterRender(renderer, renderSceneFn, deviceCamera) {
+		if (this.pendingScreenshotRequests.length == 0) return;
+		if (this.pendingScreenshotRequests.every((request) => !request.overlayOnCamera) && !this.virtualCaptureInFlight) {
+			this.virtualCaptureInFlight = true;
+			this.createVirtualImageDataURL(renderer, renderSceneFn).then((virtualImageDataUrl) => {
+				this.resolveVirtualOnlyRequests(virtualImageDataUrl);
+			}).catch((error) => {
+				this.rejectVirtualOnlyRequests(error);
+			}).finally(() => {
+				this.virtualCaptureInFlight = false;
+			});
+		}
+		const haveVirtualAndRealReqeusts = this.pendingScreenshotRequests.some((request) => request.overlayOnCamera);
+		if (haveVirtualAndRealReqeusts && deviceCamera && !this.virtualRealCaptureInFlight) {
+			this.virtualRealCaptureInFlight = true;
+			this.createVirtualRealImageDataURL(renderer, renderSceneFn, deviceCamera).then((virtualRealImageDataUrl) => {
+				if (virtualRealImageDataUrl) this.resolveVirtualRealRequests(virtualRealImageDataUrl);
+			}).catch((error) => {
+				this.rejectVirtualRealRequests(error);
+			}).finally(() => {
+				this.virtualRealCaptureInFlight = false;
+			});
+		} else if (haveVirtualAndRealReqeusts && !deviceCamera) this.rejectVirtualRealRequests(/* @__PURE__ */ new Error("No device camera provided"));
+	}
+	async createVirtualImageDataURL(renderer, renderSceneFn) {
+		const mainRenderTarget = renderer.getRenderTarget();
+		const isRenderingStereo = renderer.xr.isPresenting && renderer.xr.getCamera().cameras.length == 2;
+		const mainRenderTargetSize = new THREE.Vector2();
+		if (mainRenderTarget) mainRenderTargetSize.set(mainRenderTarget.width, mainRenderTarget.height);
+		else renderer.getSize(mainRenderTargetSize);
+		const mainRenderTargetSingleViewWidth = isRenderingStereo && !isArrayRenderTarget(mainRenderTarget) ? mainRenderTargetSize.x / 2 : mainRenderTargetSize.x;
+		const scaledHeight = Math.round(mainRenderTargetSize.y * (this.renderTargetWidth / mainRenderTargetSingleViewWidth));
+		if (!this.virtualRenderTarget || this.virtualRenderTarget.width != this.renderTargetWidth) {
+			this.virtualRenderTarget?.dispose();
+			this.virtualRenderTarget = this.createRenderTarget(renderer, this.renderTargetWidth, scaledHeight);
+		}
+		const xrIsPresenting = renderer.xr.isPresenting;
+		const virtualRenderTarget = this.virtualRenderTarget;
+		try {
+			renderer.setRenderTarget(virtualRenderTarget);
+			setXrPresenting(renderer, false);
+			renderer.clearColor();
+			renderer.clearDepth();
+			renderSceneFn();
+		} finally {
+			try {
+				setXrPresenting(renderer, xrIsPresenting);
+			} finally {
+				renderer.setRenderTarget(mainRenderTarget);
+			}
+		}
+		const expectedBufferLength = virtualRenderTarget.width * virtualRenderTarget.height * 4;
+		if (this.virtualBuffer.length != expectedBufferLength) this.virtualBuffer = new Uint8Array(expectedBufferLength);
+		const buffer = this.virtualBuffer;
+		await this.readRenderTargetInto(renderer, virtualRenderTarget, buffer);
+		const canvas = this.virtualCanvas || (this.virtualCanvas = document.createElement("canvas"));
+		canvas.width = virtualRenderTarget.width;
+		canvas.height = virtualRenderTarget.height;
+		const context = canvas.getContext("2d");
+		if (!context) throw new Error("Failed to get 2D context");
+		const imageData = new ImageData(new Uint8ClampedArray(buffer), virtualRenderTarget.width, virtualRenderTarget.height);
+		context.putImageData(imageData, 0, 0);
+		return canvas.toDataURL();
+	}
+	resolveVirtualOnlyRequests(virtualImageDataUrl) {
+		let remainingRequests = 0;
+		for (let i = 0; i < this.pendingScreenshotRequests.length; i++) {
+			const request = this.pendingScreenshotRequests[i];
+			if (!request.overlayOnCamera) request.resolve(virtualImageDataUrl);
+			else this.pendingScreenshotRequests[remainingRequests++] = request;
+		}
+		this.pendingScreenshotRequests.length = remainingRequests;
+	}
+	rejectVirtualOnlyRequests(error) {
+		let remainingRequests = 0;
+		for (let i = 0; i < this.pendingScreenshotRequests.length; i++) {
+			const request = this.pendingScreenshotRequests[i];
+			if (!request.overlayOnCamera) request.reject(error);
+			else this.pendingScreenshotRequests[remainingRequests++] = request;
+		}
+		this.pendingScreenshotRequests.length = remainingRequests;
+	}
+	async createVirtualRealImageDataURL(renderer, renderSceneFn, deviceCamera) {
+		if (!deviceCamera.loaded) {
+			console.debug("Waiting for device camera to be loaded");
+			return null;
+		}
+		const mainRenderTarget = renderer.getRenderTarget();
+		const isRenderingStereo = renderer.xr.isPresenting && renderer.xr.getCamera().cameras.length == 2;
+		const mainRenderTargetSize = new THREE.Vector2();
+		if (mainRenderTarget) mainRenderTargetSize.set(mainRenderTarget.width, mainRenderTarget.height);
+		else renderer.getSize(mainRenderTargetSize);
+		const mainRenderTargetSingleViewWidth = isRenderingStereo && !isArrayRenderTarget(mainRenderTarget) ? mainRenderTargetSize.x / 2 : mainRenderTargetSize.x;
+		const scaledHeight = Math.round(mainRenderTargetSize.y * (this.renderTargetWidth / mainRenderTargetSingleViewWidth));
+		if (!this.virtualRealRenderTarget || this.virtualRealRenderTarget.height != scaledHeight) {
+			this.virtualRealRenderTarget?.dispose();
+			this.virtualRealRenderTarget = this.createRenderTarget(renderer, this.renderTargetWidth, scaledHeight);
+		}
+		const renderTarget = this.virtualRealRenderTarget;
+		let webgpuQuad;
+		if (isWebGPURenderer(renderer)) webgpuQuad = await this.getWebGPUQuad();
+		const xrIsPresenting = renderer.xr.isPresenting;
+		const autoClearColor = renderer.autoClearColor;
+		try {
+			renderer.setRenderTarget(renderTarget);
+			setXrPresenting(renderer, false);
+			if (isWebGPURenderer(renderer)) {
+				const quad = webgpuQuad;
+				quad.mesh.material.map = deviceCamera.texture;
+				renderer.render(quad.mesh, quad.camera);
+			} else {
+				const quad = this.getFullScreenQuad();
+				quad.material.map = deviceCamera.texture;
+				quad.render(renderer);
+			}
+			renderer.autoClearColor = false;
+			try {
+				renderSceneFn();
+			} finally {
+				renderer.autoClearColor = autoClearColor;
+			}
+		} finally {
+			try {
+				setXrPresenting(renderer, xrIsPresenting);
+			} finally {
+				renderer.setRenderTarget(mainRenderTarget);
+			}
+		}
+		if (this.virtualRealBuffer.length != renderTarget.width * renderTarget.height * 4) this.virtualRealBuffer = new Uint8Array(renderTarget.width * renderTarget.height * 4);
+		const buffer = this.virtualRealBuffer;
+		await this.readRenderTargetInto(renderer, renderTarget, buffer);
+		const canvas = this.virtualRealCanvas || (this.virtualRealCanvas = document.createElement("canvas"));
+		canvas.width = renderTarget.width;
+		canvas.height = renderTarget.height;
+		const context = canvas.getContext("2d");
+		if (!context) throw new Error("Failed to get 2D context");
+		const imageData = new ImageData(new Uint8ClampedArray(buffer), renderTarget.width, renderTarget.height);
+		context.putImageData(imageData, 0, 0);
+		return canvas.toDataURL();
+	}
+	resolveVirtualRealRequests(virtualRealImageDataUrl) {
+		let remainingRequests = 0;
+		for (let i = 0; i < this.pendingScreenshotRequests.length; i++) {
+			const request = this.pendingScreenshotRequests[i];
+			if (request.overlayOnCamera) request.resolve(virtualRealImageDataUrl);
+			else this.pendingScreenshotRequests[remainingRequests++] = request;
+		}
+		this.pendingScreenshotRequests.length = remainingRequests;
+	}
+	rejectVirtualRealRequests(error) {
+		let remainingRequests = 0;
+		for (let i = 0; i < this.pendingScreenshotRequests.length; i++) {
+			const request = this.pendingScreenshotRequests[i];
+			if (request.overlayOnCamera) request.reject(error);
+			else this.pendingScreenshotRequests[remainingRequests++] = request;
+		}
+		this.pendingScreenshotRequests.length = remainingRequests;
+	}
+	createRenderTarget(renderer, width, height) {
+		return isWebGPURenderer(renderer) ? new THREE.RenderTarget(width, height, { colorSpace: THREE.SRGBColorSpace }) : new THREE.WebGLRenderTarget(width, height, { colorSpace: THREE.SRGBColorSpace });
+	}
+	/**
+	* Reads `target` into `buffer` as top-down RGBA8. WebGL readbacks are
+	* bottom-up, native WebGPU readbacks are top-down but row-padded to 256
+	* bytes, and the WebGPU renderer's WebGL2 fallback is bottom-up again (the
+	* same conventions as SimulatorDepthWebGPURenderer).
+	*/
+	async readRenderTargetInto(renderer, target, buffer) {
+		const width = target.width;
+		const height = target.height;
+		if (!isWebGPURenderer(renderer)) {
+			await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height, buffer);
+			flipBufferVertically(buffer, width, height);
+			return;
+		}
+		const readback = await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
+		const rowBytes = width * 4;
+		const srcStride = readback.length > buffer.length ? Math.ceil(rowBytes / 256) * 256 : rowBytes;
+		const isWebGLFallback = "isWebGLBackend" in renderer.backend && renderer.backend.isWebGLBackend === true;
+		for (let y = 0; y < height; y++) {
+			const srcOffset = (isWebGLFallback ? height - 1 - y : y) * srcStride;
+			buffer.set(readback.subarray(srcOffset, srcOffset + rowBytes), y * rowBytes);
+		}
+	}
+	/** Full-screen textured quad for the WebGPU device-camera overlay path. */
+	async getWebGPUQuad() {
+		if (!this.webgpuQuad) {
+			const { MeshBasicNodeMaterial } = await import("three/webgpu");
+			this.webgpuQuad = {
+				mesh: new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new MeshBasicNodeMaterial({ transparent: true })),
+				camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+			};
+		}
+		return this.webgpuQuad;
+	}
+	getFullScreenQuad() {
+		if (!this.fullScreenQuad) this.fullScreenQuad = new FullScreenQuad(new THREE.MeshBasicMaterial({ transparent: true }));
+		return this.fullScreenQuad;
+	}
+	/**
+	* Requests a screenshot from the scene as a DataURL.
+	* @param overlayOnCamera - If true, overlays the image on a camera image
+	*     without any projection or aspect ratio correction.
+	* @returns Promise which returns the screenshot as a data uri.
+	*/
+	async getScreenshot(overlayOnCamera = false) {
+		return new Promise((resolve, reject) => {
+			this.pendingScreenshotRequests.push(new PendingScreenshotRequest(resolve, reject, overlayOnCamera));
+		});
+	}
+};
+//#endregion
 //#region src/context/scene/SceneOptions.ts
 var SceneDerivedContextOptions = class {
 	constructor(options) {
@@ -2122,6 +2516,52 @@ var ContextOptions = class {
 	}
 };
 //#endregion
+//#region src/core/components/SimulationTimer.ts
+/**
+* Tracks elapsed simulation time independently from browser wall time.
+*/
+var SimulationTimer = class {
+	constructor() {
+		this.elapsedMs = 0;
+	}
+	getElapsedMs() {
+		return this.elapsedMs;
+	}
+	update(frameTimeMs, timescale) {
+		if (this.previousFrameTimeMs !== void 0) this.elapsedMs += Math.max(0, frameTimeMs - this.previousFrameTimeMs) * timescale;
+		this.previousFrameTimeMs = frameTimeMs;
+	}
+	step(dtMs, timescale) {
+		this.elapsedMs += dtMs * timescale;
+		this.previousFrameTimeMs = void 0;
+	}
+	pause() {
+		this.previousFrameTimeMs = void 0;
+	}
+};
+//#endregion
+//#region src/core/SerializerSupport.ts
+/**
+* Returns true when running inside a Split Engine host environment where a
+* global `SplitEngineSerializer` instance or constructor is registered.
+*/
+function isSplitEngineEnvironment() {
+	const globalScope = globalThis;
+	return Boolean(globalScope.__splitEngineSerializer || typeof globalScope.ThreeSplitEngine?.SplitEngineSerializer === "function");
+}
+/**
+* Resolves a `SerializerRenderer` from `Options.serializer` or from the global
+* `ThreeSplitEngine.SplitEngineSerializer` runtime entrypoint.
+*/
+async function resolveSerializerRenderer(serializer) {
+	if (typeof serializer === "function") return await serializer();
+	if (serializer != null) return serializer;
+	const globalScope = globalThis;
+	if (globalScope.__splitEngineSerializer) return globalScope.__splitEngineSerializer;
+	if (typeof globalScope.ThreeSplitEngine?.SplitEngineSerializer === "function") return new globalScope.ThreeSplitEngine.SplitEngineSerializer();
+	throw new Error("Options.rendererBackend is \"serializer\", but no serializer instance or factory was provided in Options.serializer and globalThis.ThreeSplitEngine.SplitEngineSerializer is unavailable.");
+}
+//#endregion
 //#region src/depth/DepthOptions.ts
 var DepthMeshOptions = class {
 	constructor() {
@@ -2166,7 +2606,7 @@ var DepthOptions = class {
 		deepMerge(this, options);
 	}
 };
-const xrDepthMeshOptions = deepFreeze(new DepthOptions({
+const xrDepthMeshOptions = deepFreeze$1(new DepthOptions({
 	enabled: true,
 	depthMesh: {
 		enabled: true,
@@ -2181,7 +2621,7 @@ const xrDepthMeshOptions = deepFreeze(new DepthOptions({
 		colliderUpdateFps: 5
 	}
 }));
-const xrDepthMeshVisualizationOptions = deepFreeze(new DepthOptions({
+const xrDepthMeshVisualizationOptions = deepFreeze$1(new DepthOptions({
 	enabled: true,
 	depthMesh: {
 		enabled: true,
@@ -2203,7 +2643,7 @@ const xrDepthMeshVisualizationOptions = deepFreeze(new DepthOptions({
 		applyKawaseBlur: true
 	}
 }));
-const xrDepthMeshPhysicsOptions = deepFreeze(new DepthOptions({
+const xrDepthMeshPhysicsOptions = deepFreeze$1(new DepthOptions({
 	enabled: true,
 	depthMesh: {
 		enabled: true,
@@ -2222,12 +2662,29 @@ const xrDepthMeshPhysicsOptions = deepFreeze(new DepthOptions({
 }));
 //#endregion
 //#region src/input/HandsOptions.ts
+/** Configuration for stylized tracked hand mesh rendering. */
+var HandMeshVisualizationOptions = class {
+	constructor(options) {
+		this.style = "outline";
+		this.outlineColor = 16777215;
+		this.outlineOpacity = .9;
+		this.outlineThickness = .0015;
+		this.outlineDepthBias = .02;
+		this.fillColor = 16777215;
+		this.fillOpacity = .25;
+		this.compositeMode = "overVirtual";
+		this.wristFade = true;
+		this.wristFadeLength = .03;
+		this.renderOrder = 1e9;
+		deepMerge(this, options);
+	}
+};
 var HandsOptions = class {
 	constructor(options) {
 		this.enabled = false;
 		this.visualization = false;
-		this.visualizeJoints = false;
-		this.visualizeMeshes = false;
+		this.visualizeMeshes = true;
+		this.mesh = new HandMeshVisualizationOptions();
 		this.debugging = false;
 		deepMerge(this, options);
 	}
@@ -2239,9 +2696,16 @@ var HandsOptions = class {
 		this.enabled = true;
 		return this;
 	}
-	enableHandsVisualization() {
+	/**
+	* Enables hand tracking and stylized hand mesh visualization.
+	* @param meshOptions - Optional overrides for hand mesh appearance.
+	* @returns The instance for chaining.
+	*/
+	enableHandsVisualization(meshOptions) {
 		this.enabled = true;
 		this.visualization = true;
+		this.visualizeMeshes = true;
+		if (meshOptions) deepMerge(this.mesh, meshOptions);
 		return this;
 	}
 };
@@ -2311,7 +2775,7 @@ const DIGIT_JOINTS = {
 		"pinky-finger-tip"
 	]
 };
-const EPSILON$2 = 1e-6;
+const EPSILON$3 = 1e-6;
 function getFingerJoint(context, finger, suffix) {
 	const prefix = FINGER_PREFIX[finger];
 	return context.getJoint(`${prefix}-${suffix}`);
@@ -2425,7 +2889,7 @@ function getThumbDirection(context) {
 function getThumbOpposition(context, finger = "index") {
 	const distance = getFingertipDistance(context, "thumb", finger);
 	const scale = getPalmWidth(context) ?? estimateHandScale(context);
-	if (distance === null || scale < EPSILON$2) return 0;
+	if (distance === null || scale < EPSILON$3) return 0;
 	return clamp01(1 - distance / (scale * .7));
 }
 function getThumbVerticalDirection(context) {
@@ -2512,12 +2976,12 @@ function normalizeStraightness(bendCosine) {
 }
 //#endregion
 //#region src/input/gestures/gestureRecognizers/BuiltInHeuristicGestures.ts
-const EPSILON$1 = 1e-6;
+const EPSILON$2 = 1e-6;
 function detectPinch(context, config) {
 	const distance = getFingertipDistance(context, "thumb", "index");
 	if (distance === null || !Number.isFinite(distance)) return void 0;
 	const scale = getPalmWidth(context) ?? estimateHandScale(context);
-	if (scale < EPSILON$1) return { confidence: 0 };
+	if (scale < EPSILON$2) return { confidence: 0 };
 	const threshold = Math.max(config.threshold ?? 0, scale * .32, .025);
 	const distanceScore = clamp01((threshold * 1.8 - distance) / (threshold * 1.2));
 	const supportPenalty = clamp01((average([
@@ -2562,7 +3026,7 @@ function detectFist(context, config) {
 	const closed = average(FINGER_ORDER.map((finger) => getFingerClosedScore(context, finger)));
 	const scale = getPalmWidth(context) ?? estimateHandScale(context);
 	const palmDistanceAverage = average(FINGER_ORDER.map((finger) => getFingertipPalmDistance(context, finger)).filter((distance) => distance !== null));
-	const palmDistanceScore = scale > EPSILON$1 ? clamp01(1 - palmDistanceAverage / (scale * 1.35)) : 0;
+	const palmDistanceScore = scale > EPSILON$2 ? clamp01(1 - palmDistanceAverage / (scale * 1.35)) : 0;
 	const thumbWrap = Math.max(getThumbOpposition(context, "index"), getThumbOpposition(context, "middle"));
 	const thumbStraightness = getThumbStraightness(context);
 	const thumbVertical = getThumbVerticalDirection(context);
@@ -2586,7 +3050,7 @@ function detectThumbsUp(context, config) {
 	const otherCurl = average(FINGER_ORDER.map((finger) => getFingerClosedScore(context, finger)));
 	const indexDistance = getFingertipDistance(context, "thumb", "index");
 	const scale = getPalmWidth(context) ?? estimateHandScale(context);
-	const separation = indexDistance !== null && scale > EPSILON$1 ? clamp01((indexDistance - scale * .65) / (scale * .5)) : 0;
+	const separation = indexDistance !== null && scale > EPSILON$2 ? clamp01((indexDistance - scale * .65) / (scale * .5)) : 0;
 	const thumbWrapPenalty = Math.max(getThumbOpposition(context, "index"), getThumbOpposition(context, "middle"));
 	return {
 		confidence: clamp01(thumbStraightness * thumbVertical * (otherCurl * .45 + separation * .35 + (1 - thumbWrapPenalty) * .2)),
@@ -2606,7 +3070,7 @@ function detectThumbsDown(context, config) {
 	const otherCurl = average(FINGER_ORDER.map((finger) => getFingerClosedScore(context, finger)));
 	const indexDistance = getFingertipDistance(context, "thumb", "index");
 	const scale = getPalmWidth(context) ?? estimateHandScale(context);
-	const separation = indexDistance !== null && scale > EPSILON$1 ? clamp01((indexDistance - scale * .65) / (scale * .5)) : 0;
+	const separation = indexDistance !== null && scale > EPSILON$2 ? clamp01((indexDistance - scale * .65) / (scale * .5)) : 0;
 	const thumbWrapPenalty = Math.max(getThumbOpposition(context, "index"), getThumbOpposition(context, "middle"));
 	return {
 		confidence: clamp01(thumbStraightness * thumbVertical * (otherCurl * .45 + separation * .35 + (1 - thumbWrapPenalty) * .2)),
@@ -2655,7 +3119,7 @@ function getFingerClosedScore(context, finger) {
 function getFingerExtensionScore(context, finger) {
 	const distance = getFingertipPalmDistance(context, finger);
 	const scale = getPalmWidth(context) ?? estimateHandScale(context);
-	if (distance === null || scale < EPSILON$1) return 0;
+	if (distance === null || scale < EPSILON$2) return 0;
 	return clamp01((distance - scale * .45) / (scale * .85));
 }
 function detectSpread(context, config) {
@@ -2689,7 +3153,7 @@ function detectSpread(context, config) {
 }
 function getTipSpreadScore(context) {
 	const scale = getPalmWidth(context) ?? estimateHandScale(context);
-	if (scale < EPSILON$1) return 0;
+	if (scale < EPSILON$2) return 0;
 	const distances = [
 		getFingertipDistance(context, "index", "middle"),
 		getFingertipDistance(context, "middle", "ring"),
@@ -2776,7 +3240,7 @@ var WebXRHandPoseEstimator = class {
 		if (!this.user?.hands) return null;
 		const hand = this.user.hands.hands[handedness];
 		const handLabel = HAND_INDEX_TO_LABEL[handedness];
-		if (!hand?.joints || !handLabel) return null;
+		if (!hand?.visible || !hand.joints || !handLabel) return null;
 		const joints = /* @__PURE__ */ new Map();
 		const jointRotations = /* @__PURE__ */ new Map();
 		const position = new THREE.Vector3();
@@ -3611,6 +4075,31 @@ var SoundOptions = class {
 	}
 };
 //#endregion
+//#region src/splats/SplatsOptions.ts
+/**
+* Configuration options for 3D Gaussian Splatting (`@sparkjsdev/radix`) on
+* `THREE.WebGPURenderer` (covering both native WebGPU and its WebGL2 fallback).
+*/
+var SplatsOptions = class {
+	constructor(options) {
+		this.enabled = false;
+		this.method = "ewa";
+		this.sortBits = 16;
+		this.maxStdDev = Math.sqrt(4);
+		this.minAlpha = 5 / 255;
+		this.renderOrder = -1;
+		deepMerge(this, options);
+	}
+	/**
+	* Enables Radix splat configuration and merges optional overrides.
+	*/
+	enable(options) {
+		this.enabled = true;
+		if (options) deepMerge(this, options);
+		return this;
+	}
+};
+//#endregion
 //#region src/world/mesh/MeshDetectionOptions.ts
 var MeshDetectionOptions = class {
 	constructor(options) {
@@ -4004,6 +4493,9 @@ var WorldOptions = class {
 };
 //#endregion
 //#region src/core/Options.ts
+function hasDefaultSimulatorEnvironments(environments) {
+	return environments.length === DEFAULT_ENVIRONMENTS.length && environments.every((environment, index) => environment.name === DEFAULT_ENVIRONMENTS[index].name && environment.manifestPath === DEFAULT_ENVIRONMENTS[index].manifestPath);
+}
 const OPTIONAL_REFERENCE_SPACES = [
 	"local-floor",
 	"bounded-floor",
@@ -4030,6 +4522,8 @@ var ReticleOptions = class {
 		this.enabled = true;
 		this.projectOnDepthMesh = false;
 		this.defaultRenderDistance = 0;
+		this.scaleWithDistance = true;
+		this.hoverRing = false;
 	}
 };
 var InteractionOptions = class {
@@ -4066,6 +4560,26 @@ const RENDERER_BACKENDS = [
 * all settings and provides chainable methods for enabling common features.
 */
 var Options = class {
+	/**
+	* Whether to use antialiasing.
+	*/
+	get antialias() {
+		return this._antialias;
+	}
+	set antialias(value) {
+		this._antialias = value;
+		this.hasExplicitAntialias = true;
+	}
+	/**
+	* The rendering backend to use.
+	*/
+	get rendererBackend() {
+		return this._rendererBackend;
+	}
+	set rendererBackend(value) {
+		this._rendererBackend = value;
+		this.hasExplicitRendererBackend = true;
+	}
 	get formFactor() {
 		return this._formFactor;
 	}
@@ -4086,11 +4600,13 @@ var Options = class {
 	* @param options - A custom options object to override the defaults.
 	*/
 	constructor(options) {
-		this.antialias = true;
+		this._antialias = true;
+		this.hasExplicitAntialias = false;
 		this.logarithmicDepthBuffer = false;
 		this.debugging = false;
 		this.stencil = false;
-		this.rendererBackend = "webgl";
+		this._rendererBackend = "webgl";
+		this.hasExplicitRendererBackend = false;
 		this.simulateAdditiveDisplay = false;
 		this.simulatedDimming = 0;
 		this.webxrRequiredFeatures = [];
@@ -4113,8 +4629,10 @@ var Options = class {
 		this.context = new ContextOptions();
 		this.physics = new PhysicsOptions();
 		this.layers = new LayersOptions();
+		this.splats = new SplatsOptions();
 		this.transition = new XRTransitionOptions();
 		this.camera = {
+			fov: 75,
 			near: .01,
 			far: 500
 		};
@@ -4138,8 +4656,10 @@ var Options = class {
 			microphone: false
 		};
 		this.xrSessionMode = "immersive-ar";
+		this.fallbackToVR = true;
 		this._formFactor = "auto";
 		deepMerge(this, options);
+		if (options?.simulator instanceof SimulatorOptions) copySimulatorOptionsOverrides(this.simulator, options.simulator);
 		this.parseUrlParams();
 	}
 	parseUrlParams() {
@@ -4147,10 +4667,19 @@ var Options = class {
 		if (formFactorUrlParam && FORM_FACTORS.includes(formFactorUrlParam)) this.formFactor = formFactorUrlParam;
 		const rendererBackendUrlParam = getUrlParameter("rendererBackend");
 		if (rendererBackendUrlParam && RENDERER_BACKENDS.includes(rendererBackendUrlParam)) this.rendererBackend = rendererBackendUrlParam;
-		if (getUrlParamBool("forceWebGL")) this.webgpuOptions = {
+		if (getUrlParameter("antialias") !== null) this.antialias = getUrlParamBool("antialias", this.antialias);
+		const scaleFactorUrlParam = getUrlParameter("framebufferScaleFactor");
+		if (scaleFactorUrlParam === "native") this.framebufferScaleFactor = "native";
+		else if (scaleFactorUrlParam !== null && scaleFactorUrlParam !== "") {
+			const parsedScale = Number(scaleFactorUrlParam);
+			if (Number.isFinite(parsedScale) && parsedScale > 0) this.framebufferScaleFactor = parsedScale;
+		}
+		if (getUrlParameter("forceWebGL") !== null) this.webgpuOptions = {
 			...this.webgpuOptions,
-			forceWebGL: true
+			forceWebGL: getUrlParamBool("forceWebGL", false)
 		};
+		const planeTrackingUrlParam = getUrlParameter("simulatorPlaneTracking");
+		if (planeTrackingUrlParam && SIMULATOR_PLANE_TRACKING_MODES.includes(planeTrackingUrlParam)) this.simulator.planeTracking.mode = planeTrackingUrlParam;
 		if (getUrlParamBool("xrAutomation")) this.enableAutomationMode();
 	}
 	/**
@@ -4159,7 +4688,30 @@ var Options = class {
 	*/
 	enableWebGPU(options) {
 		this.rendererBackend = "webgpu";
-		this.webgpuOptions = options;
+		if (options !== void 0) this.webgpuOptions = {
+			...this.webgpuOptions,
+			...options
+		};
+		return this;
+	}
+	/**
+	* Enables 3D Gaussian Splatting (`@sparkjsdev/radix`) and switches the
+	* renderer backend to `WebGPURenderer` unless another backend was explicitly
+	* selected (for example `'serializer'` or `?rendererBackend=webgl`).
+	*
+	* On XR devices where WebXR+WebGPU is not yet enabled (such as default
+	* Chrome on Android XR), `Core.init()` automatically initializes
+	* `WebGPURenderer` on its WebGL2 backend and Radix uses its built-in WebGL2 +
+	* Web Worker sort fallback.
+	*
+	* @param options - Optional Radix splat rendering settings.
+	* @returns The instance for chaining.
+	*/
+	enableSplats(options) {
+		this.splats.enable(options);
+		if (!this.hasExplicitRendererBackend && this._rendererBackend === "webgl") this._rendererBackend = "webgpu";
+		if (!this.hasExplicitAntialias) this._antialias = false;
+		this.framebufferScaleFactor ??= .8;
 		return this;
 	}
 	/**
@@ -4181,10 +4733,16 @@ var Options = class {
 		return this.enableSerializer(serializer);
 	}
 	/**
-	* Sets the session mode to VR and disables the simulator passthrough scene.
+	* Sets the session mode to VR and replaces the default simulator environments
+	* with an empty virtual environment (resetting `activeEnvironmentIndex` to
+	* `0`), unless custom simulator environments were already configured.
 	*/
 	enableVR() {
 		this.xrSessionMode = "immersive-vr";
+		if (hasDefaultSimulatorEnvironments(this.simulator.environments)) {
+			this.simulator.environments = [{ ...EMPTY_SIMULATOR_ENVIRONMENT }];
+			this.simulator.activeEnvironmentIndex = 0;
+		}
 		return this;
 	}
 	/**
@@ -4257,6 +4815,7 @@ var Options = class {
 	*/
 	enableObjectDetection() {
 		this.permissions.camera = true;
+		this.enableCamera();
 		this.world.enableObjectDetection();
 		return this;
 	}
@@ -4304,7 +4863,12 @@ var Options = class {
 	*/
 	enableCamera(facingMode = "environment") {
 		this.permissions.camera = true;
-		this.deviceCamera = new DeviceCameraOptions(facingMode === "environment" ? xrDeviceCameraEnvironmentOptions : xrDeviceCameraUserOptions);
+		const preset = facingMode === "environment" ? xrDeviceCameraEnvironmentOptions : xrDeviceCameraUserOptions;
+		this.deviceCamera = new DeviceCameraOptions({
+			...this.deviceCamera,
+			enabled: preset.enabled,
+			videoConstraints: preset.videoConstraints
+		});
 		return this;
 	}
 	/**
@@ -4313,6 +4877,15 @@ var Options = class {
 	*/
 	enableHands() {
 		this.hands.enabled = true;
+		return this;
+	}
+	/**
+	* Enables hand tracking and stylized hand mesh visualization.
+	* @param meshOptions - Optional overrides for hand mesh appearance.
+	* @returns The instance for chaining.
+	*/
+	enableHandsVisualization(meshOptions) {
+		this.hands.enableHandsVisualization(meshOptions);
 		return this;
 	}
 	/**
@@ -4438,94 +5011,6 @@ var Options = class {
 		return this;
 	}
 };
-//#endregion
-//#region src/utils/SceneGraphUtils.ts
-/**
-* Checks if a given object is a descendant of another object in the scene
-* graph. This function is useful for determining if an interaction (like a
-* raycast hit) has occurred on a component that is part of a larger, complex
-* entity.
-*
-* It uses an iterative approach to traverse up the hierarchy from the child.
-*
-* @param child - The potential descendant object.
-* @param parent - The potential ancestor object.
-* @returns True if `child` is the same as `parent` or is a descendant of
-*     `parent`.
-*/
-function objectIsDescendantOf(child, parent) {
-	let currentNode = child;
-	while (currentNode) {
-		if (currentNode === parent) return true;
-		currentNode = currentNode.parent;
-	}
-	return false;
-}
-/**
-* Traverses the scene graph from a given node, calling a callback function for
-* each node. The traversal stops if the callback returns true.
-*
-* This function is similar to THREE.Object3D.traverse, but allows for early
-* exit from the traversal based on the callback's return value.
-*
-* @param node - The starting node for the traversal.
-* @param callback - The function to call for each node. It receives the current
-*     node as an argument. If the callback returns `true`, the traversal will
-*     stop.
-* @returns Whether the callback returned true for any node.
-*/
-function traverseUtil(node, callback) {
-	if (callback(node)) return true;
-	for (const child of node.children) if (traverseUtil(child, callback)) return true;
-	return false;
-}
-/**
-* Gets a world-space point on an object's rendered geometry near a reference
-* position. Falls back to the object's world position when it has no mesh
-* triangles. `closest` measures from `from`; `center` measures from the
-* object's world bounding-box center.
-* UI elements use the center of their rendered bounds.
-*/
-function getObjectTargetPoint(object, from, out, mode = "closest") {
-	const presentation = getUIPresentationObject(object);
-	const renderedObject = presentation ?? object;
-	renderedObject.updateWorldMatrix(true, true);
-	if (presentation || isUIPresentationObject(object)) {
-		const bounds = new THREE.Box3();
-		const clippedBounds = getUIPresentationBounds(object, bounds);
-		if (clippedBounds === null) return renderedObject.getWorldPosition(out);
-		if (clippedBounds === void 0) bounds.setFromObject(renderedObject, true);
-		if (!bounds.isEmpty()) return bounds.getCenter(out);
-	}
-	const reference = mode === "center" ? new THREE.Box3().setFromObject(renderedObject, true).getCenter(new THREE.Vector3()) : from;
-	let closestDistanceSquared = Infinity;
-	const a = new THREE.Vector3();
-	const b = new THREE.Vector3();
-	const c = new THREE.Vector3();
-	const centroid = new THREE.Vector3();
-	renderedObject.traverse((child) => {
-		if (!(child instanceof THREE.Mesh) || !child.visible) return;
-		const position = child.geometry.getAttribute("position");
-		if (!position) return;
-		const index = child.geometry.index;
-		const vertexCount = index?.count ?? position.count;
-		for (let offset = 0; offset + 2 < vertexCount; offset += 3) {
-			child.getVertexPosition(index?.getX(offset) ?? offset, a);
-			child.getVertexPosition(index?.getX(offset + 1) ?? offset + 1, b);
-			child.getVertexPosition(index?.getX(offset + 2) ?? offset + 2, c);
-			a.applyMatrix4(child.matrixWorld);
-			b.applyMatrix4(child.matrixWorld);
-			c.applyMatrix4(child.matrixWorld);
-			centroid.copy(a).add(b).add(c).multiplyScalar(1 / 3);
-			const distanceSquared = centroid.distanceToSquared(reference);
-			if (distanceSquared < closestDistanceSquared) {
-				closestDistanceSquared = distanceSquared;
-				out.copy(centroid);
-			}
-		}
-	});
-	return closestDistanceSquared < Infinity ? out : object.getWorldPosition(out);
-}
 //#endregion
 //#region src/interaction/DirectTouch.ts
 /**
@@ -4726,10 +5211,17 @@ var HitRegistry = class {
 		};
 	}
 	setWorldTouchCandidates(objects) {
-		const next = new Set(objects);
+		const next = /* @__PURE__ */ new Set();
+		const visit = (object) => {
+			if (!object.visible || object.xb?.pointerEvents === "none" || object.userData.xrblocksPrivate === true) return;
+			if (object.geometry) next.add(object);
+			for (const child of object.children) visit(child);
+		};
+		for (const object of objects) visit(object);
 		for (const [physical, entry] of this.touchCandidates) if (!this.registered.has(entry)) this.touchCandidates.delete(physical);
 		for (const object of next) {
 			if (this.touchCandidates.has(object)) continue;
+			if (this.resolve(object).physical !== object) continue;
 			this.touchCandidates.set(object, {
 				physical: object,
 				logical: object
@@ -4756,8 +5248,8 @@ var HitRegistry = class {
 		for (const entry of this.registered) if (entry.logical === logical) return entry;
 	}
 	containsPoint(physical, point, padding = 0) {
-		if (physical.xb?.pointerEvents === "none" || !effectiveVisible(physical)) return false;
-		const box = new THREE.Box3().setFromObject(physical);
+		if (physical.xb?.pointerEvents === "none" || !effectiveVisible$1(physical)) return false;
+		const box = touchBounds(physical, new THREE.Box3(), true);
 		if (padding > 0) box.expandByScalar(padding);
 		return !box.isEmpty() && box.containsPoint(point) && this.resolve(physical).containsPoint?.(point, padding) !== false;
 	}
@@ -4775,7 +5267,7 @@ var HitRegistry = class {
 		for (const { physical } of this.registered) {
 			if (physical.xb?.pointerEvents === "none") continue;
 			if (this.isBelowScene(physical, scene) && !hasPrivateAncestor$1(physical)) continue;
-			if (!effectiveVisible(physical)) continue;
+			if (!effectiveVisible$1(physical)) continue;
 			if (!physical.layers.test(this.raycaster.layers)) continue;
 			physical.updateWorldMatrix(true, false);
 			physical.raycast(this.raycaster, intersections);
@@ -4787,11 +5279,12 @@ var HitRegistry = class {
 		const intersections = [];
 		const box = new THREE.Box3();
 		const center = new THREE.Vector3();
-		for (const { physical, containsPoint, touchTarget } of this.touchCandidates.values()) {
+		for (const entry of this.touchCandidates.values()) {
+			const { physical, containsPoint, touchTarget } = entry;
 			if (physical.xb?.pointerEvents === "none") continue;
-			if (!effectiveVisible(physical)) continue;
+			if (!effectiveVisible$1(physical)) continue;
 			try {
-				box.setFromObject(physical);
+				touchBounds(physical, box, this.registered.has(entry));
 			} catch {
 				continue;
 			}
@@ -4866,13 +5359,35 @@ function hasPrivateAncestor$1(object) {
 	}
 	return false;
 }
-function effectiveVisible(object) {
+function effectiveVisible$1(object) {
 	let current = object;
 	while (current) {
 		if (!current.visible) return false;
 		current = current.parent;
 	}
 	return true;
+}
+function touchBounds(object, bounds, recursive) {
+	bounds.makeEmpty();
+	const localBounds = new THREE.Box3();
+	const visit = (node) => {
+		if (!node.visible || node.xb?.pointerEvents === "none") return;
+		node.updateWorldMatrix(true, false);
+		const geometry = node.geometry;
+		if (geometry) {
+			const bounded = node;
+			if (bounded.boundingBox === null) bounded.computeBoundingBox();
+			if (bounded.boundingBox?.isBox3) localBounds.copy(bounded.boundingBox);
+			else {
+				if (geometry.boundingBox === null) geometry.computeBoundingBox();
+				localBounds.copy(geometry.boundingBox);
+			}
+			bounds.union(localBounds.applyMatrix4(node.matrixWorld));
+		}
+		if (recursive) for (const child of node.children) visit(child);
+	};
+	visit(object);
+	return bounds;
 }
 //#endregion
 //#region src/interaction/HitResolver.ts
@@ -4885,14 +5400,78 @@ function cloneIntersection(intersection) {
 		uv1: intersection.uv1?.clone()
 	};
 }
+const OUTER_BAND_YIELD_DEPTH = .1;
+function outerBandDistance(intersection) {
+	return intersection.outerBandDistance;
+}
 /** Resolves one ordered raw hit list into one blocking surface and target. */
 var HitResolver = class {
 	constructor(callbacks, manipulation, registry = new HitRegistry()) {
 		this.callbacks = callbacks;
 		this.manipulation = manipulation;
 		this.registry = registry;
+		this.orderedHits = [];
+		this.passiveHits = [];
 	}
 	resolve(intersections, sourceType) {
+		const resolved = this.resolveOrdered(this.yieldOuterBands(intersections, sourceType), sourceType);
+		this.orderedHits.length = 0;
+		return resolved;
+	}
+	/**
+	* Moves band hits behind any interactive surface within
+	* OUTER_BAND_YIELD_DEPTH of the nearest hit, and orders those bands by their
+	* distance outside their owner, keeping ray order between equal distances.
+	* Other surfaces there, such as a wall, stay behind the bands. Returns
+	* `intersections` itself when the nearest hit is not a band.
+	*/
+	yieldOuterBands(intersections, sourceType) {
+		const first = intersections[0];
+		if (!first || outerBandDistance(first) === void 0) return intersections;
+		let end = 1;
+		while (end < intersections.length && intersections[end].distance - first.distance <= OUTER_BAND_YIELD_DEPTH) end++;
+		const target = this.orderedHits;
+		const passive = this.passiveHits;
+		target.length = 0;
+		passive.length = 0;
+		for (let index = 0; index < end; index++) {
+			const hit = intersections[index];
+			if (outerBandDistance(hit) !== void 0) continue;
+			if (this.takesHitFromBand(hit, sourceType)) target.push(hit);
+			else passive.push(hit);
+		}
+		const bandsStart = target.length;
+		for (let index = 0; index < end; index++) {
+			const hit = intersections[index];
+			const distance = outerBandDistance(hit);
+			if (distance === void 0) continue;
+			let slot = target.length;
+			while (slot > bandsStart) {
+				const previous = outerBandDistance(target[slot - 1]);
+				if (previous === void 0 || previous <= distance) break;
+				target[slot] = target[slot - 1];
+				slot--;
+			}
+			target[slot] = hit;
+		}
+		for (const hit of passive) target.push(hit);
+		passive.length = 0;
+		for (let index = end; index < intersections.length; index++) target.push(intersections[index]);
+		return target;
+	}
+	/**
+	* Returns whether a hit just behind a band takes the hit from it: one that
+	* resolves to a target through a manipulation, semantic control or target
+	* handler, or lands on an owner with manipulation, such as a card grabbed by
+	* its edge. Passive surfaces, such as a card without manipulation or a
+	* decorative panel, do not.
+	*/
+	takesHitFromBand(intersection, sourceType) {
+		const resolved = this.resolveOrdered([intersection], sourceType);
+		if (!resolved) return false;
+		return resolved.target !== void 0 || hasManipulableOwner(resolved.objectPath);
+	}
+	resolveOrdered(intersections, sourceType) {
 		for (const rawIntersection of intersections) {
 			const registered = this.registry.resolve(rawIntersection.object);
 			if (registered.physical.xb?.pointerEvents === "none") continue;
@@ -4956,6 +5535,18 @@ var HitResolver = class {
 		return "auto";
 	}
 };
+/**
+* Returns whether the nearest object on `path` that sets `manipulation`
+* enables it, before any object that disables interaction.
+*/
+function hasManipulableOwner(path) {
+	for (const object of path) {
+		if (object.xb?.interactionEnabled === false) return false;
+		const manipulation = object.xb?.manipulation;
+		if (manipulation !== void 0) return normalizeManipulationConfig(manipulation) !== void 0;
+	}
+	return false;
+}
 function hasPrivateAncestor(object) {
 	let current = object;
 	while (current) {
@@ -5119,10 +5710,12 @@ function hasFinitePlanarBounds(bounds) {
 //#region src/interaction/ReticlePresenter.ts
 const NORMAL_MATRIX = new THREE.Matrix3();
 const WORLD_NORMAL = new THREE.Vector3();
+const CAMERA_POSITION = new THREE.Vector3();
 /** Presents resolved state. It never performs a raycast or changes targeting. */
 var ReticlePresenter = class {
-	constructor(options = new ReticleOptions()) {
+	constructor(options = new ReticleOptions(), camera) {
 		this.options = options;
+		this.camera = camera;
 	}
 	present(snapshot, resolved) {
 		const reticle = snapshot.controller.reticle;
@@ -5152,6 +5745,7 @@ var ReticlePresenter = class {
 			reticle.position.copy(ray.origin).addScaledVector(reticle.direction, this.options.defaultRenderDistance);
 			WORLD_NORMAL.copy(reticle.direction).negate();
 			reticle.setRotationFromNormalVector(WORLD_NORMAL);
+			this.place(reticle);
 			return;
 		}
 		const { intersection } = resolved;
@@ -5159,7 +5753,7 @@ var ReticlePresenter = class {
 		reticle.intersection = intersection;
 		const showsTarget = resolved.reticleMode === "auto";
 		reticle.targetObject = showsTarget ? resolved.target : void 0;
-		reticle.setHovering(showsTarget && resolved.target !== void 0);
+		reticle.setHovering(this.options.hoverRing && showsTarget && resolved.target !== void 0);
 		reticle.position.copy(intersection.point);
 		if (intersection.normal) {
 			resolved.hitObject.updateWorldMatrix(true, false);
@@ -5167,6 +5761,17 @@ var ReticlePresenter = class {
 			WORLD_NORMAL.copy(intersection.normal).applyMatrix3(NORMAL_MATRIX).normalize();
 		} else WORLD_NORMAL.copy(ray.direction).negate().normalize();
 		reticle.setRotationFromNormalVector(WORLD_NORMAL);
+		this.place(reticle);
+	}
+	/** Lifts the reticle off its surface along WORLD_NORMAL and scales it. */
+	place(reticle) {
+		reticle.position.addScaledVector(WORLD_NORMAL, reticle.offset);
+		if (!this.camera || !this.options.scaleWithDistance) {
+			reticle.resetDistanceScale();
+			return;
+		}
+		this.camera.getWorldPosition(CAMERA_POSITION);
+		reticle.updateDistanceScale(CAMERA_POSITION);
 	}
 	clear(controller) {
 		if (!controller.reticle) return;
@@ -5185,12 +5790,23 @@ const BACK = Object.freeze(new THREE.Vector3(0, 0, 1));
 const LEFT = Object.freeze(new THREE.Vector3(-1, 0, 0));
 const RIGHT = Object.freeze(new THREE.Vector3(1, 0, 0));
 const ZERO_VECTOR3 = Object.freeze(new THREE.Vector3(0, 0, 0));
+/**
+* Returns the share of the remaining gap that exponential smoothing with a
+* `timeConstantSeconds` closes over `deltaSeconds`, independent of frame rate.
+*/
+function smoothingAlpha(deltaSeconds, timeConstantSeconds) {
+	return 1 - Math.exp(-deltaSeconds / timeConstantSeconds);
+}
+/** Returns the time constant, in seconds, of a `smoothing` rate. */
+function smoothingTimeConstant(smoothing) {
+	return 1 / (smoothing * 60);
+}
 //#endregion
 //#region src/utils/FaceCameraMath.ts
 const DEFAULT_FACE_CAMERA_SMOOTHING = .1;
 const DEFAULT_FACE_CAMERA_CAPSULE_HALF_HEIGHT = .25;
 function faceCameraSlerpAlpha(smoothing, deltaSeconds) {
-	return 1 - Math.exp(-smoothing * deltaSeconds * 60);
+	return smoothingAlpha(deltaSeconds, smoothingTimeConstant(smoothing));
 }
 /** Computes the local rotation that makes an object face the camera. */
 function faceCameraQuaternion(worldPosition, cameraPosition, parentWorldQuaternion, mode = "capsule", capsuleHalfHeight = DEFAULT_FACE_CAMERA_CAPSULE_HALF_HEIGHT, result = new THREE.Quaternion(), scratch) {
@@ -5207,7 +5823,12 @@ function faceCameraQuaternion(worldPosition, cameraPosition, parentWorldQuaterni
 }
 //#endregion
 //#region src/interaction/manipulation/ManipulationMath.ts
-const EPSILON = 1e-8;
+/**
+* Time constant, in seconds, of the ease toward the pointer used by ray
+* smoothing and resize smoothing.
+*/
+const MANIPULATION_EASE_SECONDS = .072;
+const EPSILON$1 = 1e-8;
 function worldPositionToLocal(worldPosition, parentWorldMatrix) {
 	if (!parentWorldMatrix) return worldPosition.clone();
 	return worldPosition.clone().applyMatrix4(parentWorldMatrix.clone().invert());
@@ -5217,7 +5838,7 @@ function worldQuaternionToLocal(worldQuaternion, parentWorldQuaternion) {
 	return parentWorldQuaternion.clone().invert().multiply(worldQuaternion);
 }
 function clampScaleFactor(factor, baseline, options) {
-	const minimum = scaleLimitVector(options.minScale, EPSILON, false);
+	const minimum = scaleLimitVector(options.minScale, EPSILON$1, false);
 	const maximum = scaleLimitVector(options.maxScale, Infinity, true);
 	if (!minimum || !maximum) return NaN;
 	const minimumFactor = Math.max(minimum.x / baseline.x, minimum.y / baseline.y, minimum.z / baseline.z);
@@ -5226,7 +5847,7 @@ function clampScaleFactor(factor, baseline, options) {
 	return THREE.MathUtils.clamp(factor, minimumFactor, maximumFactor);
 }
 function isPositiveFinite(value) {
-	return Number.isFinite(value) && value > EPSILON;
+	return Number.isFinite(value) && value > EPSILON$1;
 }
 function isFiniteVector(value) {
 	return Number.isFinite(value.x) && Number.isFinite(value.y) && Number.isFinite(value.z);
@@ -5250,16 +5871,21 @@ function scaleLimitVector(value, fallback, allowInfinity) {
 //#region src/interaction/manipulation/drivers/ResizeDriver.ts
 const DEFAULT_MIN_SIZE = .1;
 const SIZE_EPSILON = 1e-4;
-const CARD_ANCHORS = {
-	left: 0,
-	bottom: 0,
-	center: .5,
-	right: 1,
-	top: 1
-};
+/**
+* With `overshoot`, the share of the pointer travel past a size limit that the
+* dragged edge still follows.
+*/
+const RESIZE_OVERSHOOT_RATIO = .045;
+/**
+* Farthest the dragged edge goes past a size limit, in meters.
+*/
+const RESIZE_OVERSHOOT_MAX = .021;
+const _fixed = new THREE.Vector2();
+const _offset = new THREE.Vector3();
 /** Captures and proposes corner Resize data for `UICard` owners. */
 var ResizeDriver = class {
-	constructor() {
+	constructor(timer) {
+		this.timer = timer;
 		this.action = ManipulationAction.Resize;
 		this.sessionCorners = /* @__PURE__ */ new WeakMap();
 	}
@@ -5269,14 +5895,23 @@ var ResizeDriver = class {
 		if (!card || !options) return void 0;
 		const anchor = options.anchor ?? "center";
 		if (anchor !== "center" && anchor !== "opposite") return void 0;
+		const smoothing = options.smoothing ?? false;
+		if (typeof smoothing !== "boolean") return void 0;
+		const overshoot = options.overshoot ?? false;
+		if (typeof overshoot !== "boolean") return void 0;
 		const minSize = resolveLimit(options.minSize, DEFAULT_MIN_SIZE);
-		const maxSize = resolveLimit(options.maxSize, Infinity);
+		const maxSize = resolveLimit(options.maxSize, 10);
 		if (!minSize || !maxSize || minSize.width > maxSize.width || minSize.height > maxSize.height) return;
+		let contentMinWidth;
 		if (options.minSize?.width === void 0) {
 			const content = measureUICardMinContentWidth(card);
-			if (content !== void 0) minSize.width = Math.min(Math.max(minSize.width, content), maxSize.width);
+			if (content !== void 0) {
+				contentMinWidth = Math.min(content, maxSize.width);
+				minSize.width = Math.max(minSize.width, contentMinWidth);
+			}
 		}
-		const { width } = card.size;
+		const width = card.size.width === "auto" ? getResolvedUICardSize(card)?.width : card.size.width;
+		if (width === void 0) return void 0;
 		const height = card.size.height === "auto" ? getResolvedUICardSize(card)?.height ?? "auto" : card.size.height;
 		if (!(width > 0) || height !== "auto" && !(height > 0)) return;
 		const matrixWorld = card.matrixWorld.clone();
@@ -5307,12 +5942,16 @@ var ResizeDriver = class {
 			corner,
 			cardAnchor,
 			autoHeight: card.size.height === "auto",
+			autoWidth: card.size.width === "auto",
 			options: {
 				anchor,
 				minSize,
 				maxSize,
 				fitContent: options.minSize?.height === void 0,
-				preserveAspectRatio: options.preserveAspectRatio === true
+				preserveAspectRatio: options.preserveAspectRatio === true,
+				smoothing,
+				overshoot,
+				contentMinWidth
 			}
 		};
 	}
@@ -5320,10 +5959,11 @@ var ResizeDriver = class {
 		const card = asCard(session.owner);
 		const pointer = pointerOnPlane(session.primary.snapshot, baseline);
 		if (!card || !pointer) return void 0;
-		const { corner, cardAnchor, options } = baseline;
-		const fixed = options.anchor === "center" ? new THREE.Vector2(CARD_ANCHORS.center, CARD_ANCHORS.center) : new THREE.Vector2(1 - corner.x, 1 - corner.y);
-		let width = resizeAxis(baseline.width, pointer.x - baseline.pointer.x, corner.x, fixed.x, options.minSize.width, options.maxSize.width);
-		let height = baseline.height === "auto" ? "auto" : resizeAxis(baseline.height, pointer.y - baseline.pointer.y, corner.y, fixed.y, options.minSize.height, options.maxSize.height);
+		const { corner, options } = baseline;
+		const fixed = fixedPoint(baseline, _fixed);
+		let width = resizeAxis(baseline.width, pointer.x - baseline.pointer.x, corner.x, fixed.x, options.minSize.width, options.maxSize.width, options.overshoot);
+		if (options.contentMinWidth !== void 0) width = Math.max(width, Math.min(options.contentMinWidth, baseline.width));
+		let height = baseline.height === "auto" ? "auto" : resizeAxis(baseline.height, pointer.y - baseline.pointer.y, corner.y, fixed.y, options.minSize.height, options.maxSize.height, options.overshoot);
 		const locked = options.preserveAspectRatio && baseline.height !== "auto";
 		if (locked && height !== "auto") {
 			const widthRatio = width / baseline.width;
@@ -5333,8 +5973,7 @@ var ResizeDriver = class {
 			height = baseline.height * ratio;
 		}
 		if (height !== "auto" && options.fitContent) {
-			const content = contentHeight(card, baseline, width);
-			const floor = content === void 0 ? void 0 : Math.min(content, options.maxSize.height);
+			const floor = contentHeightFloor(card, baseline, width);
 			if (floor !== void 0 && height < floor) {
 				if (locked) {
 					const ratio = lockedContentRatio(card, baseline, width / baseline.width, floor);
@@ -5343,14 +5982,39 @@ var ResizeDriver = class {
 				} else height = floor;
 			}
 		}
-		const worldPosition = new THREE.Vector3((fixed.x - cardAnchor.x) * (baseline.width - width), height === "auto" || baseline.height === "auto" ? 0 : (fixed.y - cardAnchor.y) * (baseline.height - height), 0).applyMatrix4(baseline.matrixWorld);
+		const smoothed = this.smoothSize(baseline, width, height);
+		if (smoothed) ({width, height} = smoothed);
+		return this.sizeProposal(session, card, baseline, width, height);
+	}
+	/**
+	* Returns the proposal to commit when a drag ends. With `overshoot`, a size
+	* past a limit snaps back to the limit at once.
+	*/
+	release(session, baseline, proposal) {
+		const card = asCard(session.owner);
+		if (!card || !baseline.options.overshoot) return proposal;
+		if (proposal.action !== this.action) return proposal;
+		const { minSize, maxSize } = baseline.options;
+		const width = clampToLimits(proposal.width, baseline.width, minSize.width, maxSize.width);
+		let height = proposal.height === "auto" || baseline.height === "auto" ? proposal.height : clampToLimits(proposal.height, baseline.height, minSize.height, maxSize.height);
+		if (width < proposal.width && height !== "auto" && baseline.options.fitContent) {
+			const floor = contentHeightFloor(card, baseline, width);
+			if (floor !== void 0) height = Math.max(height, floor);
+		}
+		if (width === proposal.width && height === proposal.height) return proposal;
+		return this.sizeProposal(session, card, baseline, width, height) ?? proposal;
+	}
+	sizeProposal(session, card, baseline, width, height) {
+		const { cardAnchor } = baseline;
+		const fixed = fixedPoint(baseline, _fixed);
+		const worldPosition = _offset.set((fixed.x - cardAnchor.x) * (baseline.width - width), height === "auto" || baseline.height === "auto" ? 0 : (fixed.y - cardAnchor.y) * (baseline.height - height), 0).applyMatrix4(baseline.matrixWorld);
 		const parent = session.owner.parent;
 		parent?.updateWorldMatrix(true, false);
 		const position = worldPositionToLocal(worldPosition, parent?.matrixWorld);
 		if (!Number.isFinite(width) || !isFiniteVector(position)) return void 0;
 		if (height !== "auto" && !Number.isFinite(height)) return void 0;
-		const unchanged = baseline.autoHeight && Math.abs(width - baseline.width) < SIZE_EPSILON && (height === "auto" || Math.abs(height - baseline.height) < SIZE_EPSILON);
-		const proposedHeight = unchanged ? "auto" : height;
+		const unchanged = (baseline.autoWidth || baseline.autoHeight) && (!baseline.autoWidth || card.size.width === "auto") && (!baseline.autoHeight || card.size.height === "auto") && Math.abs(width - baseline.width) < SIZE_EPSILON && (height === "auto" || Math.abs(height - baseline.height) < SIZE_EPSILON);
+		const proposedHeight = unchanged && baseline.autoHeight ? "auto" : height;
 		return {
 			action: this.action,
 			width,
@@ -5364,7 +6028,32 @@ var ResizeDriver = class {
 			}
 		};
 	}
+	/**
+	* Eases the proposed size from the last smoothed size, stepping once per
+	* frame, and returns the baseline's smoothed size. Without smoothing or a
+	* timer it returns undefined, and the size is used unchanged.
+	*/
+	smoothSize(baseline, width, height) {
+		if (!baseline.options.smoothing || !this.timer) return void 0;
+		const smoothed = baseline.smoothedSize ??= {
+			width: baseline.width,
+			height: baseline.height
+		};
+		const time = this.timer.getElapsed();
+		if (baseline.smoothingTime !== time) {
+			baseline.smoothingTime = time;
+			const alpha = smoothingAlpha(this.timer.getDelta(), MANIPULATION_EASE_SECONDS);
+			smoothed.width += (width - smoothed.width) * alpha;
+			smoothed.height = height === "auto" || smoothed.height === "auto" ? height : smoothed.height + (height - smoothed.height) * alpha;
+		}
+		return smoothed;
+	}
 };
+/** Returns the content height at `width`, capped by the maximum height. */
+function contentHeightFloor(card, baseline, width) {
+	const content = contentHeight(card, baseline, width);
+	return content === void 0 ? void 0 : Math.min(content, baseline.options.maxSize.height);
+}
 /** Measures the content height at `width`, reusing the last measurement. */
 function contentHeight(card, baseline, width) {
 	const cached = baseline.contentFloor;
@@ -5409,9 +6098,29 @@ function lockedRatio(ratio, baseline) {
 function asCard(owner) {
 	return isUIElement(owner) && getUIElementKind(owner) === "card" ? owner : void 0;
 }
-function resizeAxis(size, delta, corner, fixed, minimum, maximum) {
-	const next = size + (corner === 1 ? 1 : -1) * delta / Math.abs(corner - fixed);
-	return THREE.MathUtils.clamp(next, Math.min(minimum, size), Math.max(maximum, size));
+/**
+* Writes the normalized card coordinates of the point kept fixed while
+* resizing into `target`.
+*/
+function fixedPoint(baseline, target) {
+	const { corner, options } = baseline;
+	return options.anchor === "center" ? target.set(CARD_ANCHORS.center, CARD_ANCHORS.center) : target.set(1 - corner.x, 1 - corner.y);
+}
+/**
+* Resizes one axis by a pointer delta. With `overshoot`, the dragged edge goes
+* slightly past a limit instead of stopping there.
+*/
+function resizeAxis(size, delta, corner, fixed, minimum, maximum, overshoot) {
+	const span = Math.abs(corner - fixed);
+	const next = size + (corner === 1 ? 1 : -1) * delta / span;
+	const limited = clampToLimits(next, size, minimum, maximum);
+	if (!overshoot || next === limited) return limited;
+	const edge = Math.min(RESIZE_OVERSHOOT_RATIO * Math.abs(next - limited) * span, RESIZE_OVERSHOOT_MAX);
+	return Math.max(0, limited + Math.sign(next - limited) * edge / span);
+}
+/** Clamps a size to its limits, widened to include the starting size. */
+function clampToLimits(value, start, minimum, maximum) {
+	return THREE.MathUtils.clamp(value, Math.min(minimum, start), Math.max(maximum, start));
 }
 function pointerOnPlane(snapshot, baseline) {
 	const world = snapshot.ray ? snapshot.ray.intersectPlane(baseline.plane, new THREE.Vector3()) : baseline.plane.projectPoint(snapshot.position, new THREE.Vector3());
@@ -5543,14 +6252,66 @@ const PUSH_PULL_DEADZONE = .15;
 const XR_STANDARD_THUMBSTICK_Y_AXIS = 3;
 const DEFAULT_PUSH_PULL_SPEED = 1.5;
 const MIN_RAY_DEPTH = .05;
-const CONSTANT_SIZE_DISTANCE = 1.75;
-const FAR_SCALE_RATE = .5;
+/**
+* Squared length below which a ray's cross product with world up is treated
+* as zero, meaning the ray points straight up or down and the ray frame uses
+* RAY_FRAME_FALLBACK_AXIS instead.
+*/
+const RAY_FRAME_PARALLEL_EPSILON_SQ = 1e-8;
+/**
+* Distance, in meters, at which the scaled distance equals the real one.
+*/
+const REFERENCE_SCALE_DISTANCE = 1.75;
+/**
+* Change in the scaled distance per meter of real distance, so owners look
+* larger closer and smaller farther.
+*/
+const DISTANCE_SCALE_RATE$1 = .5;
+/**
+* Hand travel, in meters, that the ray ignores as the pinch starts.
+*/
+const RAY_DEADZONE_DISTANCE = .03;
+/** Hand turn, in radians, that the ray ignores as the pinch starts. */
+const RAY_DEADZONE_ANGLE = THREE.MathUtils.degToRad(1.6);
+/** Hand turn, in radians, by which the ray follows the hand fully. */
+const RAY_FULL_ANGLE = THREE.MathUtils.degToRad(7);
+/** Shorter origin time constant while the hand reverses, in seconds. */
+const RAY_REVERSAL_SMOOTHING_TIME = .018;
+/** Angle between the remaining gap and the motion where reversal begins. */
+const RAY_REVERSAL_START_ANGLE = THREE.MathUtils.degToRad(45);
+/** Angle where the reversal time constant applies fully. */
+const RAY_REVERSAL_FULL_ANGLE = THREE.MathUtils.degToRad(100);
+/** Speed, in meters per second, below which the smoothed origin is still. */
+const RAY_MIN_VELOCITY = .001;
+const WORLD_UP = new THREE.Vector3(0, 1, 0);
+const RAY_FRAME_FALLBACK_AXIS = new THREE.Vector3(0, 0, 1);
+/** Grab offset used when a move has no ray capture. */
+const ZERO_OFFSET = new THREE.Vector3();
+const _rawDirection = new THREE.Vector3();
+const _targetOrigin = new THREE.Vector3();
+const _targetDirection = new THREE.Vector3();
+const _previousOrigin = new THREE.Vector3();
+const _gap = new THREE.Vector3();
+const _rayPoint = new THREE.Vector3();
+const _rayOffset = new THREE.Vector3();
+const _rayFrameRotation = new THREE.Quaternion();
+const _probePosition = new THREE.Vector3();
+const _limitOffset = new THREE.Vector3();
+const _frameForward = new THREE.Vector3();
+const _frameRight = new THREE.Vector3();
+const _frameUp = new THREE.Vector3();
+const _frameBasis = new THREE.Matrix4();
+const _slerpRotation = new THREE.Quaternion();
+const _slerpPartial = new THREE.Quaternion();
 /** Captures and proposes Translate data. It does not own sessions or events. */
 var TranslateDriver = class {
 	constructor(camera, timer) {
 		this.camera = camera;
 		this.timer = timer;
 		this.action = ManipulationAction.Translate;
+		this.viewerPosition = new THREE.Vector3();
+		this.smoothedRay = new THREE.Ray();
+		this.limitCorrection = new THREE.Vector3();
 	}
 	capture(session) {
 		const snapshot = session.primary.snapshot;
@@ -5574,28 +6335,42 @@ var TranslateDriver = class {
 			scaleOptions: cloneScaleOptions(session.config.scale)
 		};
 		if (snapshot.ray) {
-			baseline.rayDepth = snapshot.ray.direction.dot(session.primary.capture.point.clone().sub(snapshot.ray.origin));
-			baseline.rayPoint = snapshot.ray.at(baseline.rayDepth, new THREE.Vector3()).clone();
+			const { origin, direction } = snapshot.ray;
+			baseline.rayDepth = direction.dot(session.primary.capture.point.clone().sub(origin));
+			const rayPoint = snapshot.ray.at(baseline.rayDepth, new THREE.Vector3());
+			baseline.rayOffset = worldPosition.clone().sub(rayPoint);
+			if (options.faceCamera) baseline.rayOffset.applyQuaternion(rayFrame(direction, _rayFrameRotation).invert());
+			if (options.raySmoothing) {
+				const unit = direction.clone().normalize();
+				baseline.raySmoothing = {
+					startOrigin: origin.clone(),
+					startDirection: unit.clone(),
+					origin: origin.clone(),
+					direction: unit,
+					velocity: new THREE.Vector3(),
+					weight: 0
+				};
+			}
 		}
 		return baseline;
 	}
 	propose(session, baseline) {
 		const snapshot = session.primary.snapshot;
-		const viewer = this.camera?.getWorldPosition(new THREE.Vector3());
-		let delta;
+		const viewer = this.camera?.getWorldPosition(this.viewerPosition);
 		let point;
-		if (snapshot.ray && baseline.rayDepth !== void 0 && baseline.rayPoint) {
-			baseline.rayDepth = this.pushPull(session, baseline, snapshot.ray, baseline.rayDepth, viewer);
-			point = snapshot.ray.at(baseline.rayDepth, new THREE.Vector3());
-			delta = point.clone().sub(baseline.rayPoint);
+		let worldPosition;
+		if (snapshot.ray && baseline.rayDepth !== void 0 && baseline.rayOffset) {
+			const ray = this.smoothRay(baseline, snapshot.ray);
+			baseline.rayDepth = this.pushPull(session, baseline, ray, baseline.rayDepth, viewer);
+			point = ray.at(baseline.rayDepth, new THREE.Vector3());
+			worldPosition = this.rayWorldPosition(baseline, ray, baseline.rayDepth, viewer, new THREE.Vector3());
 		} else {
-			delta = snapshot.position.clone().sub(baseline.sourcePosition);
-			point = session.primary.capture.point.clone().add(delta);
+			const moved = snapshot.position.clone().sub(baseline.sourcePosition);
+			point = session.primary.capture.point.clone().add(moved);
+			worldPosition = baseline.worldPosition.clone().add(moved);
 		}
-		const worldPosition = baseline.worldPosition.clone().add(delta);
-		const correction = this.limitDistance(baseline, worldPosition, viewer);
-		delta.add(correction);
-		point.add(correction);
+		point.add(this.limitDistance(baseline, worldPosition, viewer, this.limitCorrection));
+		const delta = worldPosition.clone().sub(baseline.worldPosition);
 		const parent = session.owner.parent;
 		parent?.updateWorldMatrix(true, false);
 		const localPosition = worldPositionToLocal(worldPosition, parent?.matrixWorld);
@@ -5614,23 +6389,71 @@ var TranslateDriver = class {
 				if (!isFiniteVector(localPosition)) return;
 				session.owner.position.copy(localPosition);
 				if (baseline.cameraDistance !== void 0) session.owner.scale.copy(scale);
-				if (localQuaternion) {
-					const speed = delta.length();
-					const effectiveAlpha = Math.min(1, rotationAlpha + speed * 3);
-					session.owner.quaternion.slerp(localQuaternion, effectiveAlpha);
-				}
+				if (localQuaternion) session.owner.quaternion.slerp(localQuaternion, rotationAlpha);
 			}
 		};
 	}
 	/**
-	* Moves `worldPosition` back within the distance limits from the viewer and
-	* returns the correction that was applied.
+	* Returns the ray that drives the move. With `raySmoothing`, the raw ray is
+	* held by the deadzone, blended in by the unlock ramp, and then eased once
+	* per frame. Without a timer it follows the blended ray directly. The
+	* smoothed ray is reused by the next call, so callers must not keep it.
 	*/
-	limitDistance(baseline, worldPosition, viewer) {
-		const correction = new THREE.Vector3();
+	smoothRay(baseline, raw) {
+		const state = baseline.raySmoothing;
+		if (!state) return raw;
+		const rawDirection = _rawDirection.copy(raw.direction).normalize();
+		state.weight = Math.max(state.weight, rayUnlockWeight(state, raw.origin, rawDirection));
+		const targetOrigin = _targetOrigin.copy(state.startOrigin).lerp(raw.origin, state.weight);
+		const targetDirection = slerpDirection(_targetDirection.copy(state.startDirection), rawDirection, state.weight);
+		if (this.timer) this.easeRay(state, targetOrigin, targetDirection, this.timer);
+		else {
+			state.origin.copy(targetOrigin);
+			state.direction.copy(targetDirection);
+		}
+		return this.smoothedRay.set(state.origin, state.direction);
+	}
+	/**
+	* Eases the smoothed ray toward the target ray, once per frame, and tracks
+	* the smoothed origin's velocity for reversals.
+	*/
+	easeRay(state, targetOrigin, targetDirection, timer) {
+		const time = timer.getElapsed();
+		const deltaTime = timer.getDelta();
+		if (state.time === time) return;
+		state.time = time;
+		if (!isPositiveFinite(deltaTime)) return;
+		const previous = _previousOrigin.copy(state.origin);
+		state.origin.lerp(targetOrigin, smoothingAlpha(deltaTime, originSmoothingTime(state, targetOrigin)));
+		state.velocity.subVectors(state.origin, previous).divideScalar(deltaTime);
+		slerpDirection(state.direction, targetDirection, smoothingAlpha(deltaTime, MANIPULATION_EASE_SECONDS));
+	}
+	/**
+	* Writes the owner's world position for a grab point at `depth` along `ray`
+	* into `target`. The capture offset turns with the ray when the owner faces
+	* the camera and scales with the owner when `scaleWithDistance` is on.
+	*/
+	rayWorldPosition(baseline, ray, depth, viewer, target) {
+		const point = ray.at(depth, _rayPoint);
+		const offset = _rayOffset.copy(baseline.rayOffset ?? ZERO_OFFSET);
+		if (baseline.options.faceCamera) offset.applyQuaternion(rayFrame(ray.direction, _rayFrameRotation));
+		const position = target.copy(point).add(offset);
+		if (baseline.cameraDistance === void 0 || !viewer) return position;
+		for (let pass = 0; pass < 2; pass++) {
+			const factor = this.distanceScaleFactor(baseline, position, viewer);
+			position.copy(point).addScaledVector(offset, factor);
+		}
+		return position;
+	}
+	/**
+	* Moves `worldPosition` back within the distance limits from the viewer and
+	* writes the correction that was applied into `correction`.
+	*/
+	limitDistance(baseline, worldPosition, viewer, correction) {
+		correction.set(0, 0, 0);
 		const limits = baseline.distanceLimits;
 		if (!limits || !viewer) return correction;
-		const offset = worldPosition.clone().sub(viewer);
+		const offset = _limitOffset.copy(worldPosition).sub(viewer);
 		const distance = offset.length();
 		if (!isPositiveFinite(distance)) return correction;
 		const clamped = THREE.MathUtils.clamp(distance, limits.min, limits.max);
@@ -5654,9 +6477,8 @@ var TranslateDriver = class {
 		const next = Math.max(Math.min(MIN_RAY_DEPTH, depth), depth * Math.exp(-stick * speed * this.timer.getDelta()));
 		const limits = baseline.distanceLimits;
 		if (!limits || !viewer) return next;
-		const distanceAt = (value) => ray.at(value, new THREE.Vector3()).sub(baseline.rayPoint).add(baseline.worldPosition).distanceTo(viewer);
-		const current = distanceAt(depth);
-		const candidate = distanceAt(next);
+		const current = this.rayWorldPosition(baseline, ray, depth, viewer, _probePosition).distanceTo(viewer);
+		const candidate = this.rayWorldPosition(baseline, ray, next, viewer, _probePosition).distanceTo(viewer);
 		if (candidate > current && candidate > limits.max) return depth;
 		if (candidate < current && candidate < limits.min) return depth;
 		return next;
@@ -5664,12 +6486,55 @@ var TranslateDriver = class {
 	scaleWithDistance(baseline, worldPosition, viewer) {
 		const scale = baseline.scale.clone();
 		if (baseline.cameraDistance === void 0 || !viewer) return scale;
+		return scale.multiplyScalar(this.distanceScaleFactor(baseline, worldPosition, viewer));
+	}
+	/** Returns the distance scale factor at `worldPosition`, or 1 if invalid. */
+	distanceScaleFactor(baseline, worldPosition, viewer) {
+		if (baseline.cameraDistance === void 0) return 1;
 		const factor = clampScaleFactor(sizeDistance(viewer.distanceTo(worldPosition)) / sizeDistance(baseline.cameraDistance), baseline.scale, baseline.scaleOptions);
-		return isPositiveFinite(factor) ? scale.multiplyScalar(factor) : scale;
+		return isPositiveFinite(factor) ? factor : 1;
 	}
 };
+/**
+* Returns the distance that sets an owner's scale at a real `distance` from
+* the viewer. Scale is the ratio of this value now to its value at capture.
+* It stays positive for any distance, since DISTANCE_SCALE_RATE is below 1.
+*/
 function sizeDistance(distance) {
-	return distance <= CONSTANT_SIZE_DISTANCE ? distance : CONSTANT_SIZE_DISTANCE + FAR_SCALE_RATE * (distance - CONSTANT_SIZE_DISTANCE);
+	return REFERENCE_SCALE_DISTANCE + DISTANCE_SCALE_RATE$1 * (distance - REFERENCE_SCALE_DISTANCE);
+}
+/**
+* Writes the rotation of the ray-hit frame into `target`: forward along
+* `direction`, right horizontal, and up perpendicular to both.
+*/
+function rayFrame(direction, target) {
+	const forward = _frameForward.copy(direction).normalize();
+	const right = _frameRight.copy(forward).cross(WORLD_UP);
+	if (right.lengthSq() < RAY_FRAME_PARALLEL_EPSILON_SQ) right.copy(forward).cross(RAY_FRAME_FALLBACK_AXIS);
+	right.normalize();
+	const up = _frameUp.copy(right).cross(forward);
+	return target.setFromRotationMatrix(_frameBasis.makeBasis(right, up, forward.negate()));
+}
+/** Deadzone and ramp weight: 0 inside the deadzone, 1 at full engagement. */
+function rayUnlockWeight(state, origin, direction) {
+	const distance = origin.distanceTo(state.startOrigin);
+	const angle = direction.angleTo(state.startDirection);
+	return Math.max(THREE.MathUtils.clamp((distance - RAY_DEADZONE_DISTANCE) / .07, 0, 1), THREE.MathUtils.clamp((angle - RAY_DEADZONE_ANGLE) / (RAY_FULL_ANGLE - RAY_DEADZONE_ANGLE), 0, 1));
+}
+/**
+* Origin time constant, shortened as the remaining gap turns against the
+* smoothed velocity so reversals do not lag behind the hand.
+*/
+function originSmoothingTime(state, target) {
+	const gap = _gap.subVectors(target, state.origin);
+	if (state.velocity.length() < RAY_MIN_VELOCITY || gap.lengthSq() === 0) return MANIPULATION_EASE_SECONDS;
+	const reversal = THREE.MathUtils.clamp((gap.angleTo(state.velocity) - RAY_REVERSAL_START_ANGLE) / (RAY_REVERSAL_FULL_ANGLE - RAY_REVERSAL_START_ANGLE), 0, 1);
+	return THREE.MathUtils.lerp(MANIPULATION_EASE_SECONDS, RAY_REVERSAL_SMOOTHING_TIME, reversal);
+}
+/** Rotates unit vector `from` toward unit vector `to` by `t` in place. */
+function slerpDirection(from, to, t) {
+	const rotation = _slerpRotation.setFromUnitVectors(from, to);
+	return from.applyQuaternion(_slerpPartial.identity().slerp(rotation, t)).normalize();
 }
 /** Returns the push/pull speed, or undefined when disabled or invalid. */
 function resolvePushPull(value) {
@@ -5696,8 +6561,8 @@ var ManipulationManager = class {
 		this.roles = /* @__PURE__ */ new Map();
 		this.rotateDriver = new RotateDriver();
 		this.scaleDriver = new ScaleDriver();
-		this.resizeDriver = new ResizeDriver();
 		this.translateDriver = new TranslateDriver(camera, timer);
+		this.resizeDriver = new ResizeDriver(timer);
 	}
 	resolve(path) {
 		let childHandle;
@@ -5869,7 +6734,7 @@ var ManipulationManager = class {
 		if (finalSnapshot) {
 			if (session.primary.snapshot.controller === source) session.primary.snapshot.copyFrom(finalSnapshot);
 			else if (session.auxiliary?.controller === source) session.auxiliary.copyFrom(finalSnapshot);
-			this.updateSession(session);
+			this.updateSession(session, session.primary.snapshot.controller === source);
 		}
 		if (session.primary.snapshot.controller === source) {
 			this.finishSession(session, "end", true, updated);
@@ -5967,13 +6832,19 @@ var ManipulationManager = class {
 	finishPhase(session, phase, reuseLastProposal = false) {
 		const active = session.phase;
 		if (!active) return;
-		const proposal = reuseLastProposal ? active.lastProposal ?? this.propose(session) : this.propose(session) ?? active.lastProposal;
+		const proposal = this.release(session, active, reuseLastProposal ? active.lastProposal ?? this.propose(session) : this.propose(session) ?? active.lastProposal);
 		session.phase = void 0;
 		this.dispatchPhase(session, active, phase, proposal);
 	}
-	updateSession(session) {
+	/**
+	* Proposes and applies the current frame. A `releasing` update already
+	* carries the size a released Resize snaps back to, so no event reports an
+	* overshoot that is never drawn.
+	*/
+	updateSession(session, releasing = false) {
 		if (!session.phase) return;
-		const proposal = this.propose(session);
+		const proposed = this.propose(session);
+		const proposal = releasing ? this.releasedProposal(session, session.phase, proposed) : proposed;
 		if (!proposal) return;
 		session.phase.lastProposal = proposal;
 		if (!session.phase.defaultPrevented) proposal.apply();
@@ -5986,7 +6857,7 @@ var ManipulationManager = class {
 	}
 	finishSession(session, phase, suppressAuxiliary, reuseLastProposal = false) {
 		const active = session.phase;
-		const proposal = active ? reuseLastProposal ? active.lastProposal ?? this.propose(session) : this.propose(session) ?? active.lastProposal : void 0;
+		const proposal = active ? this.release(session, active, reuseLastProposal ? active.lastProposal ?? this.propose(session) : this.propose(session) ?? active.lastProposal) : void 0;
 		this.removeSession(session, suppressAuxiliary);
 		if (active) this.dispatchPhase(session, active, phase, proposal);
 	}
@@ -6026,6 +6897,18 @@ var ManipulationManager = class {
 		if (baseline.action === ManipulationAction.Rotate) return this.rotateDriver.propose(session, baseline);
 		if (baseline.action === ManipulationAction.Resize) return this.resizeDriver.propose(session, baseline);
 		return this.scaleDriver.propose(session, baseline);
+	}
+	/** Commits a released Resize that overshot its limits back to them. */
+	release(session, active, proposal) {
+		const released = this.releasedProposal(session, active, proposal);
+		if (released && released !== proposal && !active.defaultPrevented) released.apply();
+		return released;
+	}
+	/** Returns the proposal a released phase commits, without applying it. */
+	releasedProposal(session, active, proposal) {
+		const baseline = active.baseline;
+		if (!proposal || baseline.action !== ManipulationAction.Resize) return proposal;
+		return this.resizeDriver.release(session, baseline, proposal);
 	}
 	dispatchPhase(session, active, phase, proposal) {
 		if (!proposal) return;
@@ -6115,6 +6998,7 @@ var Interaction = class {
 		this.resolvedRays = /* @__PURE__ */ new Map();
 		this.hoverPaths = /* @__PURE__ */ new Map();
 		this.captures = /* @__PURE__ */ new Map();
+		this.cursorSlots = /* @__PURE__ */ new WeakMap();
 		this.exclusiveControls = /* @__PURE__ */ new Map();
 		this.touches = /* @__PURE__ */ new Map();
 		this.suppressedUntilRelease = /* @__PURE__ */ new Set();
@@ -6127,7 +7011,7 @@ var Interaction = class {
 		this.scene = dependencies.scene;
 		this.manipulation = new ManipulationManager((script, event) => this.callbacks.invokeManipulation(script, event), (controller) => this.suppressedUntilRelease.add(controller), dependencies.camera, dependencies.timer);
 		this.reticleOptions = dependencies.reticleOptions ?? new ReticleOptions();
-		this.reticle = dependencies.reticle ?? new ReticlePresenter(this.reticleOptions);
+		this.reticle = dependencies.reticle ?? new ReticlePresenter(this.reticleOptions, dependencies.camera);
 		this.longSelectDuration = dependencies.longSelectDuration ?? DEFAULT_LONG_SELECT_DURATION;
 		this.raycastMode = dependencies.raycastMode ?? "continuous";
 		this.resolver = new HitResolver(this.callbacks, this.manipulation, this.registry);
@@ -6185,7 +7069,7 @@ var Interaction = class {
 					this.updateLongSelect(capture, snapshot, deltaSeconds);
 					this.updateSemantic(capture, snapshot);
 				}
-				this.callbacks.invokeGlobal("onSelecting", this.createSelectEvent(snapshot.controller, capture));
+				this.invokeGlobal(capture, "onSelecting", this.createSelectEvent(snapshot.controller, capture));
 			} catch (error) {
 				this.cancelFailedCapture(snapshot.controller, error);
 			}
@@ -6205,7 +7089,11 @@ var Interaction = class {
 	registerHitSurface(physical, logical, options) {
 		return this.registry.register(physical, logical, options);
 	}
-	/** Installs the UI runtime's focus policy without owning a second input path. */
+	/**
+	* Installs the UI runtime's focus policy without owning a second input path.
+	* The handler runs when any source starts a selection, before object
+	* callbacks, with the pressed surface or undefined for empty space.
+	*/
 	setSelectionFocusHandler(handler) {
 		this.focusHandler = handler;
 	}
@@ -6252,8 +7140,12 @@ var Interaction = class {
 		return false;
 	}
 	isSelectingAt(object) {
-		for (const capture of this.captures.values()) if (capture.kind === "target" && objectIsDescendantOf(capture.scroll?.active ? capture.scroll.owner : capture.selection.surface, object)) return true;
+		for (const capture of this.captures.values()) if (captureSelects(capture, object)) return true;
 		return false;
+	}
+	/** Whether `controller` is selecting but started on nothing interactive. */
+	isSelectingNothing(controller) {
+		return this.captures.get(controller)?.kind === "none";
 	}
 	isHovered(object) {
 		for (const resolved of this.resolvedRays.values()) if (objectIsDescendantOf(resolved.target ?? resolved.surface, object)) return true;
@@ -6273,30 +7165,71 @@ var Interaction = class {
 		}
 		return match ? clonePublicIntersection(match.intersection, match.surface) : null;
 	}
-	/** Writes up to two internal cursor points in controller order. */
-	writeCursorPointsAt(object, first, second) {
-		let firstIndex = Number.POSITIVE_INFINITY;
-		let secondIndex = Number.POSITIVE_INFINITY;
-		let firstPoint;
-		let secondPoint;
+	/**
+	* Writes up to two internal cursor points on `object`, one slot per
+	* pointer, and whether each slot has one in `present`. A pointer keeps its
+	* slot while another leaves, and free slots fill in controller order. A
+	* pointer that holds a capture on `object` keeps its slot and last point on
+	* it while its ray is elsewhere. When `selecting` is given, also writes
+	* whether each slot's controller is selecting the object, as isSelectingAt
+	* reports for all controllers.
+	*/
+	writeCursorPointsAt(object, first, second, present, selecting) {
+		let slots = this.cursorSlots.get(object);
+		if (!slots) {
+			slots = [createCursorSlot(), createCursorSlot()];
+			this.cursorSlots.set(object, slots);
+		}
+		for (const slot of slots) {
+			const controller = slot.controller;
+			if (controller && !this.pointsAt(controller, object) && !(slot.hasPoint && this.controllerSelects(controller, object))) slot.controller = void 0;
+		}
+		for (const slot of slots) {
+			if (slot.controller) continue;
+			slot.controller = this.nextCursorController(object, slots);
+			slot.hasPoint = false;
+		}
+		object.updateWorldMatrix(true, false);
+		for (let index = 0; index < slots.length; index++) {
+			const slot = slots[index];
+			const target = index === 0 ? first : second;
+			const controller = slot.controller;
+			const resolved = controller && this.resolvedRays.get(controller);
+			if (resolved && objectIsDescendantOf(resolved.surface, object)) {
+				target.copy(resolved.intersection.point);
+				object.worldToLocal(slot.localPoint.copy(target));
+				slot.hasPoint = true;
+			} else if (slot.hasPoint) object.localToWorld(target.copy(slot.localPoint));
+			present[index] = slot.hasPoint;
+			if (selecting) selecting[index] = slot.hasPoint && this.controllerSelects(controller, object);
+		}
+	}
+	pointsAt(controller, object) {
+		const resolved = this.resolvedRays.get(controller);
+		return !!resolved && objectIsDescendantOf(resolved.surface, object);
+	}
+	/**
+	* Returns the lowest-indexed controller pointing at `object` that has no
+	* cursor slot yet.
+	*/
+	nextCursorController(object, slots) {
+		let next;
+		let nextIndex = Number.POSITIVE_INFINITY;
 		for (const [controller, resolved] of this.resolvedRays) {
 			if (!objectIsDescendantOf(resolved.surface, object)) continue;
+			if (slots[0].controller === controller) continue;
+			if (slots[1].controller === controller) continue;
 			const index = controllerIndex(controller);
-			if (index < firstIndex) {
-				secondIndex = firstIndex;
-				secondPoint = firstPoint;
-				firstIndex = index;
-				firstPoint = resolved.intersection.point;
-			} else if (index < secondIndex) {
-				secondIndex = index;
-				secondPoint = resolved.intersection.point;
+			if (index < nextIndex) {
+				next = controller;
+				nextIndex = index;
 			}
 		}
-		if (!firstPoint) return 0;
-		first.copy(firstPoint);
-		if (!secondPoint) return 1;
-		second.copy(secondPoint);
-		return 2;
+		return next;
+	}
+	controllerSelects(controller, object) {
+		const capture = controller && this.captures.get(controller);
+		return !!capture && captureSelects(capture, object);
 	}
 	isManipulating(object) {
 		return this.manipulation.isManipulating(object);
@@ -6412,16 +7345,16 @@ var Interaction = class {
 			this.runCaptureTransition(controller, () => {
 				this.clearResolvedRay(controller);
 				this.reticle.clear(controller);
-				this.callbacks.invokeGlobal("onSelectStart", this.createSelectEvent(controller, capture));
+				this.invokeGlobal(capture, "onSelectStart", this.createSelectEvent(controller, capture));
 			});
 			return;
 		}
 		if (!resolved?.target) {
-			this.focusHandler?.();
+			this.focusHandler?.(resolved?.surface);
 			const capture = { kind: "none" };
 			this.installCapture(controller, capture);
 			this.runCaptureTransition(controller, () => {
-				this.callbacks.invokeGlobal("onSelectStart", this.createSelectEvent(controller, capture));
+				this.invokeGlobal(capture, "onSelectStart", this.createSelectEvent(controller, capture));
 			});
 			return;
 		}
@@ -6472,7 +7405,7 @@ var Interaction = class {
 			dispatchInteractionPath(this.callbacks, selection.scriptPath, "onObjectSelectStart", event);
 			if (action === "manipulate" && !this.manipulation.tryStart(selection, snapshot)) capture.action = "none";
 			if (capture.action === "semantic") this.invokeSemantic(capture, () => semantic?.begin?.(semanticInput(snapshot, resolved, sliderProjector, physicalSurface)));
-			this.callbacks.invokeGlobal("onSelectStart", event);
+			this.invokeGlobal(capture, "onSelectStart", event);
 		});
 		return capture;
 	}
@@ -6506,9 +7439,15 @@ var Interaction = class {
 			dispatchInteractionPath(this.callbacks, capture.selection.scriptPath, "onObjectSelectEnd", endEvent);
 		}
 		const globalEvent = this.createSelectEvent(controller, capture);
-		if (completed) this.callbacks.invokeGlobal("onSelect", globalEvent);
-		this.callbacks.invokeGlobal("onSelectEnd", {
+		if (completed) this.invokeGlobal(capture, "onSelect", globalEvent);
+		this.invokeGlobal(capture, "onSelectEnd", {
 			...globalEvent,
+			completed,
+			reason: endReason
+		});
+		controller.dispatchEvent({
+			type: "selectionend",
+			target: controller,
 			completed,
 			reason: endReason
 		});
@@ -6527,7 +7466,13 @@ var Interaction = class {
 			if (capture.action !== "scroll") this.invokeSemantic(capture, () => capture.semantic?.cancel?.());
 			dispatchInteractionPath(this.callbacks, capture.selection.scriptPath, "onObjectSelectEnd", event);
 		}
-		this.callbacks.invokeGlobal("onSelectEnd", event);
+		this.invokeGlobal(capture, "onSelectEnd", event);
+		controller.dispatchEvent({
+			type: "selectionend",
+			target: controller,
+			completed: false,
+			reason
+		});
 	}
 	processTouchContact(contact) {
 		const snapshot = this.updateTouchSnapshot(contact);
@@ -6746,7 +7691,7 @@ var Interaction = class {
 			duration: capture.longSelectDuration
 		};
 		dispatchInteractionPath(this.callbacks, capture.selection.scriptPath, "onObjectLongSelect", event);
-		this.callbacks.invokeGlobal("onLongSelect", event);
+		this.invokeGlobal(capture, "onLongSelect", event);
 	}
 	setResolvedRay(controller, snapshot, resolved) {
 		const previous = this.resolvedRays.get(controller);
@@ -6810,6 +7755,9 @@ var Interaction = class {
 			manipulation: resolved.manipulation
 		};
 	}
+	invokeGlobal(capture, hook, event) {
+		if (!capture.globalPropagationStopped) this.callbacks.invokeGlobal(hook, event);
+	}
 	createSelectEvent(controller, capture) {
 		const targetCapture = capture.kind === "target" ? capture : void 0;
 		const resolved = this.resolvedRays.get(controller);
@@ -6820,7 +7768,10 @@ var Interaction = class {
 			target: targetCapture?.selection.target,
 			surface,
 			intersection,
-			stopPropagation: NOOP_PROPAGATION
+			stopPropagation: NOOP_PROPAGATION,
+			stopGlobalPropagation() {
+				capture.globalPropagationStopped = true;
+			}
 		};
 	}
 	hasDeliberateInput(frame) {
@@ -6893,6 +7844,15 @@ function clonePublicIntersection(intersection, surface) {
 		uv1: intersection.uv1?.clone()
 	};
 }
+function createCursorSlot() {
+	return {
+		hasPoint: false,
+		localPoint: new THREE.Vector3()
+	};
+}
+function captureSelects(capture, object) {
+	return capture.kind === "target" && objectIsDescendantOf(capture.scroll?.active ? capture.scroll.owner : capture.selection.surface, object);
+}
 function controllerIndex(controller) {
 	const value = controller.userData.id;
 	return typeof value === "number" ? value : Number.MAX_SAFE_INTEGER;
@@ -6900,6 +7860,25 @@ function controllerIndex(controller) {
 function selectionBelongsTo(selection, object) {
 	return objectIsDescendantOf(selection.target, object) || selection.scriptPath.includes(object);
 }
+//#endregion
+//#region src/context/shared/ContextNumberUtils.ts
+const CONTEXT_NUMBER_SCALE = 1e4;
+function roundContextNumber(value) {
+	const rounded = Math.round(value * CONTEXT_NUMBER_SCALE) / CONTEXT_NUMBER_SCALE;
+	return Object.is(rounded, -0) ? 0 : rounded;
+}
+//#endregion
+//#region src/core/components/XRSystems.ts
+/**
+* A node to hold all XR Blocks Systems.
+*/
+var XRSystems = class extends THREE.Group {
+	constructor(..._args) {
+		super(..._args);
+		this.type = "XRSystems";
+		this.name = "XR Blocks Systems";
+	}
+};
 //#endregion
 //#region src/depth/DepthMeshGeometry.ts
 /**
@@ -7472,8 +8451,10 @@ var DepthMesh = class extends MeshScript {
 		return this.depthTextureMaterialUniforms;
 	}
 	/**
-	* Sets a custom material (such as a WebGPU NodeMaterial) and registers a
-	* callback to synchronize uniforms on depth updates.
+	* Sets a custom material (such as a ShaderMaterial or WebGPU NodeMaterial)
+	* and registers a callback to synchronize uniforms on depth updates.
+	* Existing uniforms on the material are preserved while missing depth
+	* texture uniforms are attached as live references.
 	*
 	* @param material - The material to apply to the depth mesh.
 	* @param onUpdate - Optional callback invoked whenever depth uniforms change.
@@ -7481,7 +8462,12 @@ var DepthMesh = class extends MeshScript {
 	setCustomMaterial(material, onUpdate) {
 		disposeMaterial(this.material);
 		material.visible = this.options.showDebugTexture || this.options.renderShadow;
-		if (this.depthTextureMaterialUniforms) material.uniforms = this.depthTextureMaterialUniforms;
+		if (this.depthTextureMaterialUniforms) {
+			const materialWithUniforms = material;
+			if (materialWithUniforms.uniforms && typeof materialWithUniforms.uniforms === "object") {
+				for (const [key, uniform] of Object.entries(this.depthTextureMaterialUniforms)) if (materialWithUniforms.uniforms[key] === void 0) materialWithUniforms.uniforms[key] = uniform;
+			} else materialWithUniforms.uniforms = { ...this.depthTextureMaterialUniforms };
+		}
 		this.material = material;
 		if (this.downsampledMesh) this.downsampledMesh.material = material;
 		this.customMaterialUpdateCallback = onUpdate;
@@ -7680,6 +8666,828 @@ var DepthMesh = class extends MeshScript {
 	}
 };
 //#endregion
+//#region src/context/shared/SemanticObjectUtils.ts
+const boundsBox = new THREE.Box3();
+const boundsCorner = new THREE.Vector3();
+function isSemanticInternalObject(object) {
+	if (object.userData.xrblocksPrivateSelf === true || isInternalRoot(object)) return true;
+	let parent = object.parent;
+	while (parent) {
+		if (isInternalRoot(parent)) return true;
+		parent = parent.parent;
+	}
+	return false;
+}
+function isObjectVisible(object) {
+	let current = object;
+	while (current) {
+		if (!current.visible) return false;
+		current = current.parent;
+	}
+	return true;
+}
+function hasRenderableDescendant(object) {
+	const stack = [...object.children];
+	while (stack.length > 0) {
+		const child = stack.pop();
+		if (child.userData.xrblocksPrivateSelf === true) {
+			stack.push(...child.children);
+			continue;
+		}
+		if (isSemanticInternalObject(child)) continue;
+		if (child instanceof THREE.Mesh) return true;
+		stack.push(...child.children);
+	}
+	return false;
+}
+function isDescendantOf$3(object, ancestor) {
+	let current = object;
+	while (current) {
+		if (current === ancestor) return true;
+		current = current.parent;
+	}
+	return false;
+}
+function getObjectBounds(object, target) {
+	const clipped = getUIPresentationBounds(object, target ?? new THREE.Box3());
+	if (clipped !== void 0) return clipped;
+	const presentation = getUIPresentationObject(object);
+	if (presentation) {
+		const presentationBounds = getThreeObjectBounds(presentation, target);
+		if (presentationBounds) return presentationBounds;
+	}
+	const uiBounds = getUIObjectBounds(object, target);
+	if (uiBounds) return uiBounds;
+	return getThreeObjectBounds(object, target);
+}
+function getThreeObjectBounds(object, target) {
+	try {
+		boundsBox.setFromObject(object);
+	} catch (_error) {
+		return null;
+	}
+	if (boundsBox.isEmpty()) return null;
+	return target ? target.copy(boundsBox) : boundsBox.clone();
+}
+function isInternalRoot(object) {
+	return object.userData.xrblocksPrivate === true || object instanceof XRSystems || object instanceof DepthMesh || object.constructor.isDepthMesh === true;
+}
+function getUIObjectBounds(object, target) {
+	const uiObject = object;
+	const size = (object instanceof UICard ? getResolvedUICardSize(object) : void 0) ?? uiObject.size;
+	if (uiObject.isUI !== true || typeof size?.width !== "number" || typeof size.height !== "number") return null;
+	object.updateMatrixWorld(true);
+	const halfWidth = size.width / 2;
+	const halfHeight = size.height / 2;
+	boundsBox.makeEmpty();
+	for (const x of [-halfWidth, halfWidth]) for (const y of [-halfHeight, halfHeight]) {
+		boundsCorner.set(x, y, 0).applyMatrix4(object.matrixWorld);
+		boundsBox.expandByPoint(boundsCorner);
+	}
+	return target ? target.copy(boundsBox) : boundsBox.clone();
+}
+//#endregion
+//#region src/context/scene/semantic-tree/SemanticTreeBuilder.ts
+const tempPosition$1 = new THREE.Vector3();
+const tempBoundsCenter = new THREE.Vector3();
+const tempBoundsSize = new THREE.Vector3();
+const tempBoundsBox$2 = new THREE.Box3();
+let snapshotCounter = 0;
+function buildSemanticTree({ scene, registry, capturedAt, interaction }) {
+	scene.updateMatrixWorld(true);
+	const nodes = {};
+	const rootIds = [];
+	const nodeObjects = /* @__PURE__ */ new Map();
+	const objectNodeIds = /* @__PURE__ */ new WeakMap();
+	const roundedCapturedAt = roundContextNumber(capturedAt);
+	const snapshotId = `ctx_snapshot_${Math.round(roundedCapturedAt)}_${snapshotCounter++}`;
+	const visit = (object, semanticParentId) => {
+		if (object.userData.xrblocksPrivateSelf === true) {
+			for (const child of object.children) visit(child, semanticParentId);
+			return;
+		}
+		if (shouldPruneObject(object)) return;
+		const semantic = describeSemanticObject(object, interaction);
+		let nextSemanticParentId = semanticParentId;
+		if (semantic) {
+			const id = registry.getNodeId(object);
+			const node = createSemanticNode(object, id, semantic, semanticParentId);
+			nodes[id] = node;
+			nodeObjects.set(id, object);
+			objectNodeIds.set(object, id);
+			if (semanticParentId) nodes[semanticParentId]?.children.push(id);
+			else rootIds.push(id);
+			nextSemanticParentId = id;
+		}
+		for (const child of object.children) visit(child, nextSemanticParentId);
+	};
+	for (const child of scene.children) visit(child, void 0);
+	return {
+		tree: {
+			snapshotId,
+			capturedAt: roundedCapturedAt,
+			rootIds,
+			nodes
+		},
+		nodeObjects,
+		objectNodeIds
+	};
+}
+function shouldPruneObject(object) {
+	if (object.userData.semantic?.hidden) return true;
+	if (isUIElement(object) && object.parent instanceof UIDropdown && !object.visible) return true;
+	return isSemanticInternalObject(object);
+}
+function describeSemanticObject(object, interaction) {
+	const override = object.userData.semantic;
+	const hasExplicitIdentity = hasExplicitSemanticIdentity(object);
+	const role = resolveRole(object);
+	if (!role) return null;
+	if (!hasExplicitIdentity) {
+		if (object instanceof THREE.Mesh && hasSemanticAncestor(object) || isLayoutOnlyContainer(object, role)) return null;
+	}
+	const disabled = override?.disabled ?? inferDisabled(object);
+	return {
+		role,
+		name: override?.name ?? inferName(object),
+		source: override?.source ?? inferSource(object),
+		text: override?.text ?? inferText(object),
+		traits: mergeTraits(inferTraits(object, disabled), override?.traits),
+		disabled,
+		selected: interaction?.isSelectingAt(object),
+		hovered: interaction?.isHovered(object),
+		pointerEvents: object.xb?.pointerEvents ?? "auto",
+		interactionEnabled: object.xb?.interactionEnabled ?? true,
+		...inferValue(object),
+		...inferChecked(object),
+		...object instanceof UIDropdown ? { expanded: object.open } : {},
+		...inferEditingState(object)
+	};
+}
+function hasSemanticAncestor(object) {
+	let parent = object.parent;
+	while (parent) {
+		const hasExplicitIdentity = hasExplicitSemanticIdentity(parent);
+		const role = resolveRole(parent);
+		if (role && (hasExplicitIdentity || !isLayoutOnlyContainer(parent, role))) return true;
+		parent = parent.parent;
+	}
+	return false;
+}
+function hasExplicitSemanticIdentity(object) {
+	const semantic = object.userData.semantic;
+	return Boolean(semantic?.role || semantic?.name);
+}
+function resolveRole(object) {
+	const semantic = object.userData.semantic;
+	if (semantic?.role) return semantic.role;
+	const inferredRole = inferRole(object);
+	if (inferredRole) return inferredRole;
+	return semantic?.name ? inferExplicitRole(object) : "";
+}
+function inferRole(object) {
+	if (isUIElement(object)) {
+		const kind = getUIElementKind(object);
+		if (kind === "button") return "button";
+		if (kind === "slider") return "slider";
+		if (kind === "toggle") return "switch";
+		if (kind === "progress") return "progressbar";
+		if (kind === "dropdown") return "combobox";
+		if (kind === "dropdownOption") return "option";
+		if (kind === "input") return "textbox";
+		if (kind === "scroll") return object.parent instanceof UIDropdown ? "listbox" : "region";
+		if (kind === "text") return "text";
+		if (kind === "image" || kind === "icon") return "image";
+		return "group";
+	}
+	if (object instanceof THREE.Mesh) return "object";
+	if (object instanceof THREE.Group && hasRenderableDescendant(object)) return object.name ? "group" : "";
+	return "";
+}
+function inferExplicitRole(object) {
+	return object.children.length > 0 ? "group" : "object";
+}
+function inferName(object) {
+	const semanticObject = object;
+	return semanticObject.ariaLabel ?? semanticObject.label ?? semanticObject.text ?? semanticObject.icon ?? object.name ?? `${object.type}_${object.id}`;
+}
+function inferText(object) {
+	if (object instanceof UIDropdown) return object.options.find((option) => option.value === object.value)?.label;
+	return object.text;
+}
+function inferSource(object) {
+	if (isUIElement(object)) return "xrblocks";
+	return "three";
+}
+function inferTraits(object, disabled) {
+	const traits = /* @__PURE__ */ new Set();
+	if (object.xb?.manipulation) traits.add("manipulable");
+	if (isUIElement(object) && (getUIElementKind(object) === "button" || getUIElementKind(object) === "slider" || getUIElementKind(object) === "toggle" || getUIElementKind(object) === "dropdown" || getUIElementKind(object) === "dropdownOption" || getUIElementKind(object) === "input") && object.xb?.interactionEnabled !== false && !disabled) traits.add("selectable");
+	if (getSemanticControl(object)?.scroll) traits.add("scrollable");
+	if (isUIElement(object) && getUIElementKind(object) === "input" && !object.readOnly && !disabled) traits.add("editable");
+	return traits.size ? [...traits] : void 0;
+}
+function mergeTraits(inferred, explicit) {
+	if (!inferred?.length && !explicit?.length) return void 0;
+	return [.../* @__PURE__ */ new Set([...inferred ?? [], ...explicit ?? []])];
+}
+function inferValue(object) {
+	if (object instanceof UIDropdown) return object.value === void 0 ? {} : { value: object.value };
+	if (!isUIElement(object)) return {};
+	const kind = getUIElementKind(object);
+	if (kind !== "slider" && kind !== "progress") return {};
+	const range = object;
+	return {
+		value: range.value,
+		min: range.min,
+		max: range.max
+	};
+}
+function inferChecked(object) {
+	if (!isUIElement(object)) return {};
+	const kind = getUIElementKind(object);
+	if (kind !== "toggle" && kind !== "dropdownOption") return {};
+	return { checked: object.checked };
+}
+function inferDisabled(object) {
+	return getSemanticControl(object)?.isDisabled() ?? object.disabled;
+}
+function inferEditingState(object) {
+	const description = {};
+	if (isUIElement(object) && getUIElementKind(object) === "input") {
+		const input = object;
+		description.focused = input.focused;
+		description.readOnly = input.readOnly;
+		description.multiline = input.multiline;
+	}
+	const scroll = getSemanticControl(object)?.scroll;
+	if (scroll) {
+		description.scroll = {
+			offset: roundContextNumber(scroll.getOffset()),
+			viewportHeight: roundContextNumber(scroll.getViewportHeight())
+		};
+		if (object instanceof UIScrollView) {
+			description.scroll.maximum = roundContextNumber(object.maxScrollTop);
+			description.scroll.contentHeight = roundContextNumber(object.scrollHeight);
+		}
+	}
+	return description;
+}
+function isLayoutOnlyContainer(object, role) {
+	const className = object.constructor.name;
+	if (role !== "group") return false;
+	return !object.name && (className === "Object3D" || className === "Group");
+}
+function createSemanticNode(object, id, semantic, parentId) {
+	object.getWorldPosition(tempPosition$1);
+	const node = {
+		id,
+		role: semantic.role,
+		name: semantic.name,
+		visible: isEffectivelyVisible(object),
+		pointerEvents: semantic.pointerEvents,
+		interactionEnabled: semantic.interactionEnabled,
+		position: [
+			roundContextNumber(tempPosition$1.x),
+			roundContextNumber(tempPosition$1.y),
+			roundContextNumber(tempPosition$1.z)
+		],
+		children: [],
+		objectId: object.id,
+		source: semantic.source,
+		type: object.constructor.name || object.type
+	};
+	if (parentId) node.parentId = parentId;
+	if (semantic.text) node.text = semantic.text;
+	if (semantic.traits?.length) node.traits = semantic.traits;
+	if (semantic.disabled !== void 0) node.disabled = semantic.disabled;
+	if (semantic.selected !== void 0) node.selected = semantic.selected;
+	if (semantic.hovered !== void 0) node.hovered = semantic.hovered;
+	if (semantic.checked !== void 0) node.checked = semantic.checked;
+	if (semantic.expanded !== void 0) node.expanded = semantic.expanded;
+	if (semantic.focused !== void 0) node.focused = semantic.focused;
+	if (semantic.readOnly !== void 0) node.readOnly = semantic.readOnly;
+	if (semantic.multiline !== void 0) node.multiline = semantic.multiline;
+	if (semantic.scroll !== void 0) node.scroll = semantic.scroll;
+	if (semantic.value !== void 0) node.value = semantic.value;
+	if (semantic.min !== void 0) node.min = semantic.min;
+	if (semantic.max !== void 0) node.max = semantic.max;
+	const bounds = getSemanticBounds(object);
+	if (bounds) node.bounds = bounds;
+	return node;
+}
+function isEffectivelyVisible(object) {
+	let current = object;
+	while (current) {
+		if (!current.visible) return false;
+		current = current.parent;
+	}
+	return true;
+}
+function getSemanticBounds(object) {
+	const bounds = getObjectBounds(object, tempBoundsBox$2);
+	if (!bounds) return;
+	const center = bounds.getCenter(tempBoundsCenter);
+	const size = bounds.getSize(tempBoundsSize);
+	return {
+		center: [
+			roundContextNumber(center.x),
+			roundContextNumber(center.y),
+			roundContextNumber(center.z)
+		],
+		size: [
+			roundContextNumber(size.x),
+			roundContextNumber(size.y),
+			roundContextNumber(size.z)
+		]
+	};
+}
+//#endregion
+//#region src/context/shared/SemanticIdRegistry.ts
+const LABEL_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+function formatLabel(index) {
+	let value = index;
+	let label = "";
+	do {
+		label = LABEL_ALPHABET[value % 26] + label;
+		value = Math.floor(value / 26) - 1;
+	} while (value >= 0);
+	return label;
+}
+var SemanticIdRegistry = class {
+	constructor() {
+		this.nextNodeIndex = 1;
+		this.nextLabelIndex = 0;
+		this.nodeIds = /* @__PURE__ */ new WeakMap();
+		this.labels = /* @__PURE__ */ new WeakMap();
+	}
+	getNodeId(object) {
+		let id = this.nodeIds.get(object);
+		if (!id) {
+			id = `ctx_${this.nextNodeIndex++}`;
+			this.nodeIds.set(object, id);
+		}
+		return id;
+	}
+	getMarkLabel(object) {
+		let label = this.labels.get(object);
+		if (!label) {
+			label = formatLabel(this.nextLabelIndex++);
+			this.labels.set(object, label);
+		}
+		return label;
+	}
+};
+//#endregion
+//#region src/context/scene/som/SetOfMarkBuilder.ts
+const tempCenter$1 = new THREE.Vector3();
+const tempBoundsBox$1 = new THREE.Box3();
+const tempProjection$1 = new THREE.Vector3();
+async function createSetOfMarkContext({ tree, image, nodeObjects, registry, projectionMatrix, matrixWorldInverse }) {
+	const marks = [];
+	for (const node of Object.values(tree.nodes)) {
+		if (!node.view?.inLineOfSight) continue;
+		const object = nodeObjects.get(node.id);
+		if (!object) continue;
+		const screenPosition = projectObjectCenter(object, projectionMatrix, matrixWorldInverse);
+		if (!screenPosition) continue;
+		marks.push({
+			label: registry.getMarkLabel(object),
+			nodeId: node.id,
+			role: node.role,
+			name: node.name,
+			x: screenPosition.x,
+			y: screenPosition.y
+		});
+	}
+	return {
+		snapshotId: tree.snapshotId,
+		capturedAt: tree.capturedAt,
+		image: await renderSetOfMarkImage(image, marks),
+		marks
+	};
+}
+function projectObjectCenter(object, projectionMatrix, matrixWorldInverse) {
+	const box = getObjectBounds(object, tempBoundsBox$1);
+	if (box) box.getCenter(tempCenter$1);
+	else object.getWorldPosition(tempCenter$1);
+	const projected = tempProjection$1.copy(tempCenter$1).applyMatrix4(matrixWorldInverse).applyMatrix4(projectionMatrix);
+	if (projected.x < -1 || projected.x > 1 || projected.y < -1 || projected.y > 1 || projected.z < -1 || projected.z > 1) return null;
+	return {
+		x: roundContextNumber((projected.x + 1) / 2),
+		y: roundContextNumber((1 - projected.y) / 2)
+	};
+}
+async function renderSetOfMarkImage(image, marks) {
+	if (typeof document === "undefined" || !image || marks.length === 0) return image;
+	const img = new Image();
+	img.src = image;
+	await new Promise((resolve, reject) => {
+		img.onload = () => resolve();
+		img.onerror = () => reject(/* @__PURE__ */ new Error("Failed to load SOM screenshot."));
+	});
+	const canvas = document.createElement("canvas");
+	canvas.width = img.width;
+	canvas.height = img.height;
+	const ctx = canvas.getContext("2d");
+	if (!ctx) return image;
+	ctx.drawImage(img, 0, 0);
+	for (const mark of marks) {
+		const x = mark.x * canvas.width;
+		const y = mark.y * canvas.height;
+		ctx.beginPath();
+		ctx.arc(x, y, 14, 0, Math.PI * 2);
+		ctx.fillStyle = "#ff005599";
+		ctx.fill();
+		ctx.lineWidth = 2;
+		ctx.strokeStyle = "#ffffff";
+		ctx.stroke();
+		ctx.fillStyle = "#ffffff";
+		ctx.font = "bold 14px Arial";
+		ctx.textAlign = "center";
+		ctx.textBaseline = "middle";
+		ctx.fillText(mark.label, x, y);
+	}
+	return canvas.toDataURL("image/png");
+}
+//#endregion
+//#region src/context/scene/visible-objects/VisibleObjectsBuilder.ts
+const tempCenter = new THREE.Vector3();
+const tempProjection = new THREE.Vector3();
+const tempCameraPosition = new THREE.Vector3();
+const tempDirection = new THREE.Vector3();
+const tempBoundsBox = new THREE.Box3();
+const raycaster = new THREE.Raycaster();
+function createVisibleObjectsContext({ scene, camera, semanticTree, occlusionOpacityThreshold = 0 }) {
+	scene.updateMatrixWorld(true);
+	camera.updateMatrixWorld(true);
+	camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+	const nodes = { ...semanticTree.tree.nodes };
+	const raycastTargets = scene.children.filter((child) => child.visible && !isSemanticInternalObject(child));
+	for (const nodeId of Object.keys(nodes)) {
+		const node = nodes[nodeId];
+		const object = semanticTree.nodeObjects.get(nodeId);
+		nodes[nodeId] = {
+			...node,
+			view: object ? createSemanticViewData({
+				camera,
+				node,
+				object,
+				raycastTargets,
+				occlusionOpacityThreshold
+			}) : createNotRenderedViewData()
+		};
+	}
+	return {
+		...semanticTree.tree,
+		nodes
+	};
+}
+function createSemanticViewData({ camera, node, object, raycastTargets, occlusionOpacityThreshold }) {
+	if (!node.visible || !isObjectVisible(object)) return createNotRenderedViewData();
+	if (getUIPresentationBounds(object, tempBoundsBox) === null) return createNotRenderedViewData();
+	const center = getObjectBounds(object, tempBoundsBox)?.getCenter(tempCenter) ?? object.getWorldPosition(tempCenter);
+	const projected = projectWorldPoint(center, camera);
+	if (!isProjectedInFrame(projected)) return {
+		rendered: true,
+		inFrame: false,
+		inLineOfSight: false,
+		...projectedToScreenCoordinates(projected)
+	};
+	return {
+		rendered: true,
+		inFrame: true,
+		inLineOfSight: isObjectInLineOfSight({
+			camera,
+			object,
+			targetPoint: center,
+			raycastTargets,
+			occlusionOpacityThreshold
+		}),
+		...projectedToScreenCoordinates(projected)
+	};
+}
+function createNotRenderedViewData() {
+	return {
+		rendered: false,
+		inFrame: false,
+		inLineOfSight: false
+	};
+}
+function projectWorldPoint(point, camera) {
+	return tempProjection.copy(point).applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
+}
+function isProjectedInFrame(projected) {
+	return projected.x >= -1 && projected.x <= 1 && projected.y >= -1 && projected.y <= 1 && projected.z >= -1 && projected.z <= 1;
+}
+function projectedToScreenCoordinates(projected) {
+	return {
+		x: roundContextNumber((projected.x + 1) / 2),
+		y: roundContextNumber((1 - projected.y) / 2)
+	};
+}
+function isObjectInLineOfSight({ camera, object, targetPoint, raycastTargets, occlusionOpacityThreshold }) {
+	camera.getWorldPosition(tempCameraPosition);
+	tempDirection.copy(targetPoint).sub(tempCameraPosition);
+	const targetDistance = tempDirection.length();
+	if (targetDistance <= 0) return true;
+	raycaster.camera = camera;
+	raycaster.set(tempCameraPosition, tempDirection.normalize());
+	raycaster.near = 0;
+	raycaster.far = targetDistance;
+	return raycaster.intersectObjects(raycastTargets, true).find((hit) => {
+		if (hit.distance >= targetDistance - 1e-4) return false;
+		if (isSemanticInternalObject(hit.object)) return false;
+		if (isDescendantOf$3(hit.object, object) || isDescendantOf$3(object, hit.object)) return false;
+		if (!isOpacityOccluding(hit.object, occlusionOpacityThreshold)) return false;
+		return isObjectVisible(hit.object);
+	}) === void 0;
+}
+function isOpacityOccluding(object, occlusionOpacityThreshold) {
+	if (!(object instanceof THREE.Mesh)) return true;
+	return getMaterialOpacity(object.material) > occlusionOpacityThreshold;
+}
+function getMaterialOpacity(material) {
+	return Math.max(...(Array.isArray(material) ? material : [material]).map((item) => item.transparent ? item.opacity : 1));
+}
+//#endregion
+//#region src/context/scene/SceneDetector.ts
+var SceneDetector = class extends Script {
+	constructor(..._args) {
+		super(..._args);
+		this.registry = new SemanticIdRegistry();
+		this.snapshot = null;
+		this.snapshotPromise = null;
+		this.activeClients = /* @__PURE__ */ new Set();
+		this.currentDetectionPromise = null;
+		this.currentVisibleObjectsPromise = null;
+		this.currentSetOfMarkPromise = null;
+		this.currentContextPromise = null;
+		this.currentContextRequestKey = "";
+		this.lastContinuousDetectionStartedAtMs = -Infinity;
+		this.disposed = false;
+		this.tree = null;
+		this.visibleObjects = null;
+		this.setOfMark = null;
+	}
+	static {
+		this.dependencies = {
+			options: ContextOptions,
+			scene: THREE.Scene,
+			camera: THREE.Camera,
+			screenshotSynthesizer: ScreenshotSynthesizer,
+			simulationTimer: SimulationTimer,
+			interaction: Interaction
+		};
+	}
+	init({ options, scene, camera, screenshotSynthesizer, simulationTimer, interaction, deviceCamera }) {
+		this.options = options;
+		this.scene = scene;
+		this.camera = camera;
+		this.screenshotSynthesizer = screenshotSynthesizer;
+		this.simulationTimer = simulationTimer;
+		this.interaction = interaction;
+		this.deviceCamera = deviceCamera ?? this.deviceCamera;
+		this.snapshot = null;
+		this.disposed = false;
+	}
+	setDeviceCamera(deviceCamera) {
+		this.deviceCamera = deviceCamera;
+	}
+	resolveNodeObject(nodeId) {
+		return this.snapshot?.semanticInternal?.nodeObjects.get(nodeId);
+	}
+	start(client) {
+		if (!this.options.enabled || !this.options.scene.enabled) {
+			console.warn("Cannot start scene context detection: scene context is not enabled.");
+			return;
+		}
+		if (this.activeClients.has(client)) return;
+		this.activeClients.add(client);
+		if (this.activeClients.size === 1) this.runContinuousDetection();
+	}
+	stop(client) {
+		this.activeClients.delete(client);
+	}
+	update() {
+		if (!this.shouldRunContinuous()) return;
+		this.runContinuousDetection();
+	}
+	shouldRunContinuous(now = performance.now()) {
+		if (this.activeClients.size === 0 || this.currentDetectionPromise) return;
+		const pollingIntervalMs = this.options.scene.pollingIntervalMs;
+		if (pollingIntervalMs > 0 && now - this.lastContinuousDetectionStartedAtMs < pollingIntervalMs) return;
+		return true;
+	}
+	runDetection() {
+		if (this.currentDetectionPromise) return this.currentDetectionPromise;
+		if (this.activeClients.size > 0) {
+			this.runContinuousDetection();
+			return this.currentDetectionPromise;
+		}
+		this.currentDetectionPromise = this.runContextDetection({ semanticTree: true }).then((result) => result.semanticTree).finally(() => {
+			this.currentDetectionPromise = null;
+		});
+		return this.currentDetectionPromise;
+	}
+	runVisibleObjectsDetection() {
+		if (this.currentVisibleObjectsPromise) return this.currentVisibleObjectsPromise;
+		this.currentVisibleObjectsPromise = this.runContextDetection({
+			semanticTree: false,
+			visibleObjects: true
+		}).then((result) => result.visibleObjects).finally(() => {
+			this.currentVisibleObjectsPromise = null;
+		});
+		return this.currentVisibleObjectsPromise;
+	}
+	runSetOfMarkDetection() {
+		if (this.currentSetOfMarkPromise) return this.currentSetOfMarkPromise;
+		this.currentSetOfMarkPromise = this.runContextDetection({
+			semanticTree: false,
+			visibleObjects: true,
+			setOfMark: true
+		}, { preserveVisibleObjects: true }).then((result) => result.setOfMark).finally(() => {
+			this.currentSetOfMarkPromise = null;
+		});
+		return this.currentSetOfMarkPromise;
+	}
+	runContextDetection(options = {
+		semanticTree: true,
+		visibleObjects: true,
+		setOfMark: true
+	}, snapshotOptions = {}) {
+		const request = {
+			semanticTree: options.semanticTree !== false,
+			visibleObjects: options.visibleObjects === true,
+			setOfMark: options.setOfMark === true
+		};
+		const requestKey = JSON.stringify({
+			...request,
+			preserveVisibleObjects: snapshotOptions.preserveVisibleObjects === true
+		});
+		if (this.currentContextPromise && this.currentContextRequestKey === requestKey) return this.currentContextPromise;
+		this.beginSnapshot(snapshotOptions);
+		this.currentContextRequestKey = requestKey;
+		this.currentContextPromise = this.detectSceneContext(request).finally(() => {
+			this.currentContextPromise = null;
+			this.currentContextRequestKey = "";
+		});
+		return this.currentContextPromise;
+	}
+	runContinuousDetection() {
+		if (this.currentDetectionPromise) return this.currentDetectionPromise;
+		this.lastContinuousDetectionStartedAtMs = performance.now();
+		this.currentDetectionPromise = this.runContextDetection({
+			semanticTree: true,
+			visibleObjects: this.options.scene.visibleObjects.enabled,
+			setOfMark: this.options.scene.som.enabled
+		}).then((result) => result.semanticTree).then((result) => {
+			this.tree = result;
+			return result;
+		}).finally(() => {
+			this.currentDetectionPromise = null;
+		});
+		return this.currentDetectionPromise;
+	}
+	async detectSceneContext(options) {
+		if (this.disposed) return {};
+		const result = {};
+		if (options.semanticTree) {
+			result.semanticTree = await this.getSemanticTree();
+			if (this.disposed) return {};
+			this.tree = result.semanticTree;
+		}
+		if (options.visibleObjects || options.setOfMark) {
+			result.visibleObjects = await this.getVisibleObjectsContext();
+			if (this.disposed) return {};
+		}
+		if (options.setOfMark) {
+			result.setOfMark = await this.getSetOfMarkContext();
+			if (this.disposed) return {};
+		}
+		return this.disposed ? {} : result;
+	}
+	beginSnapshot(options = {}) {
+		if (options.preserveVisibleObjects && this.snapshot?.visibleObjects) {
+			this.snapshot.som = void 0;
+			return;
+		}
+		this.snapshot = {};
+	}
+	async getSemanticTree() {
+		return (await this.getSnapshot()).semanticInternal.tree;
+	}
+	async getVisibleObjectsContext(camera = this.camera) {
+		const snapshot = await this.getSnapshot();
+		if (!snapshot.visibleObjects) snapshot.visibleObjects = createVisibleObjectsContext({
+			scene: this.scene,
+			camera,
+			semanticTree: snapshot.semanticInternal,
+			occlusionOpacityThreshold: this.options.scene.visibleObjects.occlusionOpacityThreshold
+		});
+		if (!this.disposed) this.visibleObjects = snapshot.visibleObjects;
+		return snapshot.visibleObjects;
+	}
+	async getSetOfMarkContext() {
+		const snapshot = await this.getSnapshot();
+		if (!snapshot.som) {
+			const camera = this.camera;
+			camera.updateMatrixWorld(true);
+			camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+			const projectionMatrix = camera.projectionMatrix.clone();
+			const matrixWorldInverse = camera.matrixWorldInverse.clone();
+			const visibleObjects = await this.getVisibleObjectsContext(camera);
+			const overlayOnCamera = this.deviceCamera?.loaded === true;
+			snapshot.som = await createSetOfMarkContext({
+				tree: visibleObjects,
+				image: await this.screenshotSynthesizer.getScreenshot(overlayOnCamera),
+				nodeObjects: snapshot.semanticInternal.nodeObjects,
+				registry: this.registry,
+				projectionMatrix,
+				matrixWorldInverse
+			});
+		}
+		if (!this.disposed) this.setOfMark = snapshot.som;
+		return snapshot.som;
+	}
+	async getSnapshot() {
+		if (this.snapshot?.semanticInternal) return this.snapshot;
+		if (this.snapshotPromise) return this.snapshotPromise;
+		this.snapshotPromise = Promise.resolve().then(() => {
+			const snapshot = this.snapshot ?? {};
+			snapshot.semanticInternal = buildSemanticTree({
+				scene: this.scene,
+				registry: this.registry,
+				capturedAt: this.getCaptureTimeMs(),
+				interaction: this.interaction
+			});
+			this.snapshot = snapshot;
+			return snapshot;
+		}).finally(() => {
+			this.snapshotPromise = null;
+		});
+		return this.snapshotPromise;
+	}
+	dispose() {
+		this.disposed = true;
+		this.activeClients.clear();
+		this.snapshot = null;
+		this.snapshotPromise = null;
+		this.currentDetectionPromise = null;
+		this.currentVisibleObjectsPromise = null;
+		this.currentSetOfMarkPromise = null;
+		this.currentContextPromise = null;
+		this.currentContextRequestKey = "";
+		this.tree = null;
+		this.visibleObjects = null;
+		this.setOfMark = null;
+	}
+	getCaptureTimeMs() {
+		return this.simulationTimer?.getElapsedMs() ?? performance.now();
+	}
+};
+//#endregion
+//#region src/context/Context.ts
+var Context = class extends Script {
+	constructor(..._args) {
+		super(..._args);
+		this.editorIcon = "account_tree";
+	}
+	static {
+		this.dependencies = {
+			options: ContextOptions,
+			scene: THREE.Scene,
+			camera: THREE.Camera,
+			screenshotSynthesizer: ScreenshotSynthesizer
+		};
+	}
+	init({ options, deviceCamera }) {
+		this.options = options;
+		this.removeDetectors();
+		this.deviceCamera = deviceCamera ?? this.deviceCamera;
+		if (!options.enabled) return;
+		if (options.scene.enabled) {
+			this.scene = new SceneDetector();
+			this.scene.setDeviceCamera(this.deviceCamera);
+			this.add(this.scene);
+		}
+	}
+	setDeviceCamera(deviceCamera) {
+		this.deviceCamera = deviceCamera;
+		this.scene?.setDeviceCamera(deviceCamera);
+	}
+	dispose() {
+		this.removeDetectors();
+	}
+	removeDetectors() {
+		if (this.scene) {
+			this.scene.dispose();
+			this.remove(this.scene);
+		}
+		this.scene = void 0;
+	}
+};
+//#endregion
 //#region src/core/components/Registry.ts
 var Registry = class {
 	constructor() {
@@ -7732,6 +9540,584 @@ var Registry = class {
 	}
 };
 //#endregion
+//#region src/core/components/ScriptsManager.ts
+let ScriptsManagerEventType = /* @__PURE__ */ function(ScriptsManagerEventType) {
+	ScriptsManagerEventType["EXCEPTION"] = "exception";
+	return ScriptsManagerEventType;
+}({});
+const TARGET_DISPATCH = {
+	onObjectSelectStart: (script, argument) => script.onObjectSelectStart(argument),
+	onObjectSelectEnd: (script, argument) => script.onObjectSelectEnd(argument),
+	onObjectLongSelect: (script, argument) => script.onObjectLongSelect(argument),
+	onObjectTouchStart: (script, argument) => script.onObjectTouchStart(argument),
+	onObjectTouching: (script, argument) => script.onObjectTouching(argument),
+	onObjectTouchEnd: (script, argument) => script.onObjectTouchEnd(argument),
+	onObjectGrabStart: (script, argument) => script.onObjectGrabStart(argument),
+	onObjectGrabbing: (script, argument) => script.onObjectGrabbing(argument),
+	onObjectGrabEnd: (script, argument) => script.onObjectGrabEnd(argument),
+	onHoverEnter: (script, argument) => script.onHoverEnter(argument),
+	onHovering: (script, argument) => script.onHovering(argument),
+	onHoverExit: (script, argument) => script.onHoverExit(argument)
+};
+const TARGETED_HOOKS = Object.freeze(Object.keys(TARGET_DISPATCH));
+const GLOBAL_HOOKS = Object.freeze([
+	"update",
+	"physicsStep",
+	"onSelectStart",
+	"onSelectEnd",
+	"onSelect",
+	"onSelecting",
+	"onLongSelect",
+	"onSqueezeStart",
+	"onSqueezeEnd",
+	"onSqueeze",
+	"onSqueezing",
+	"onKeyDown",
+	"onKeyUp",
+	"onXRSessionStarted",
+	"onXRSessionEnded",
+	"onSimulatorStarted"
+]);
+const GLOBAL_HOOK_SET = new Set(GLOBAL_HOOKS);
+const INDEXED_HOOKS = Object.freeze([
+	...TARGETED_HOOKS,
+	...GLOBAL_HOOKS,
+	"onObjectManipulate"
+]);
+const RAY_TARGET_HOOKS = Object.freeze([
+	"onObjectSelectStart",
+	"onObjectSelectEnd",
+	"onObjectLongSelect",
+	"onHoverEnter",
+	"onHovering",
+	"onHoverExit"
+]);
+const DIRECT_TOUCH_TARGET_HOOKS = Object.freeze([
+	"onObjectSelectStart",
+	"onObjectSelectEnd",
+	"onObjectLongSelect",
+	"onObjectTouchStart",
+	"onObjectTouching",
+	"onObjectTouchEnd",
+	"onObjectGrabStart",
+	"onObjectGrabbing",
+	"onObjectGrabEnd"
+]);
+const SCRIPT_READY = Promise.resolve();
+const NO_SCRIPT_CHANGES = Promise.resolve([]);
+var ScriptsManager = class extends THREE.EventDispatcher {
+	constructor(initScriptFunction) {
+		super();
+		this.initScriptFunction = initScriptFunction;
+		this.activeScripts = /* @__PURE__ */ new Set();
+		this.hookScripts = /* @__PURE__ */ new Map();
+		this.orderedGlobalHooks = /* @__PURE__ */ new Map();
+		this.dirtyGlobalHooks = /* @__PURE__ */ new Set();
+		this.pendingInitializations = /* @__PURE__ */ new Map();
+		this.seenScripts = /* @__PURE__ */ new Set();
+		this.sceneOrderScripts = [];
+		this.offSceneActiveScripts = /* @__PURE__ */ new Set();
+		this.interactionCandidates = /* @__PURE__ */ new Set();
+		this.failedScripts = /* @__PURE__ */ new Set();
+		this.syncPromises = [];
+		this.traversalStack = [];
+		this.scriptsToStart = [];
+		this.ancestorStack = [];
+		this.disposed = false;
+		this.catchExceptions = true;
+		this.isScript = (object) => object.isXRScript === true;
+		this.hasTargetHandler = (object, sourceType) => {
+			if (!this.isScript(object)) return false;
+			const script = object;
+			return (sourceType === "direct-touch" ? DIRECT_TOUCH_TARGET_HOOKS : RAY_TARGET_HOOKS).some((hook) => this.hasIndexedHook(script, hook));
+		};
+		this.hasTargetHook = (object, hook) => this.isScript(object) && this.hasIndexedHook(object, hook);
+		this.invokeTarget = (object, hook, argument) => {
+			if (!this.isScript(object)) return;
+			const script = object;
+			if (!this.hasOverriddenHook(script, hook)) return;
+			this.callTargeted([script], hook, (target) => TARGET_DISPATCH[hook](target, eventForTarget(argument, target)));
+		};
+		this.invokeGlobal = (hook, event) => {
+			if (hook === "onSelectStart") this.callSelectStart(event);
+			else if (hook === "onSelecting") this.callSelecting(event);
+			else if (hook === "onSelect") this.callSelect(event);
+			else if (hook === "onLongSelect") this.callLongSelect(event);
+			else this.callSelectEnd(event);
+		};
+		this.invokeManipulation = (script, event) => {
+			if (!this.hasOverriddenHook(script, "onObjectManipulate")) return;
+			this.callTargeted([script], "onObjectManipulate", (target) => target.onObjectManipulate(event));
+		};
+		this.invokeSemantic = (object, callback) => {
+			this.callTargeted([object], "semantic control callback", callback);
+		};
+		this.callSelecting = (event) => {
+			this.callHook("onSelecting", (script) => script.onSelecting(event));
+		};
+		this.callSqueezing = (controller) => {
+			const event = controllerSelectEvent(controller);
+			this.callHook("onSqueezing", (script) => script.onSqueezing(event));
+		};
+		this.update = (time, frame) => {
+			this.callHook("update", (script) => script.update(time, frame));
+		};
+		this.physicsStep = () => {
+			this.callHook("physicsStep", (script) => script.physicsStep());
+		};
+		this.callSelectStart = (event) => {
+			this.callHook("onSelectStart", (script) => script.onSelectStart(event));
+		};
+		this.callSelectEnd = (event) => {
+			this.callHook("onSelectEnd", (script) => script.onSelectEnd(event));
+		};
+		this.callSelect = (event) => {
+			this.callHook("onSelect", (script) => script.onSelect(event));
+		};
+		this.callLongSelect = (event) => {
+			this.callHook("onLongSelect", (script) => script.onLongSelect(event));
+		};
+		this.callSqueezeStart = (raw) => {
+			const event = controllerSelectEvent(raw.target);
+			this.callHook("onSqueezeStart", (script) => script.onSqueezeStart(event));
+		};
+		this.callSqueezeEnd = (raw) => {
+			const event = controllerSelectEvent(raw.target);
+			this.callHook("onSqueezeEnd", (script) => script.onSqueezeEnd(event));
+		};
+		this.callSqueeze = (raw) => {
+			const event = controllerSelectEvent(raw.target);
+			this.callHook("onSqueeze", (script) => script.onSqueeze(event));
+		};
+		this.callKeyDown = (event) => {
+			this.callHook("onKeyDown", (script) => script.onKeyDown(event));
+		};
+		this.callKeyUp = (event) => {
+			this.callHook("onKeyUp", (script) => script.onKeyUp(event));
+		};
+		this.onXRSessionStarted = (session) => {
+			this.callHook("onXRSessionStarted", (script) => script.onXRSessionStarted(session));
+		};
+		this.onXRSessionEnded = () => {
+			this.callHook("onXRSessionEnded", (script) => script.onXRSessionEnded());
+		};
+		this.onSimulatorStarted = () => {
+			this.callHook("onSimulatorStarted", (script) => script.onSimulatorStarted());
+		};
+	}
+	/** Objects found during the lifecycle traversal that direct touch can use. */
+	get directTouchCandidates() {
+		return this.interactionCandidates;
+	}
+	handleException(error, script, context) {
+		console.error(`An error occurred in script ${script.name || script.constructor.name} [${context}]:`, error);
+		this.dispatchEvent({
+			type: "exception",
+			scriptName: script.name || script.constructor.name,
+			context,
+			error,
+			timestamp: performance.now()
+		});
+	}
+	handleScriptError(error, script, context) {
+		const normalizedError = error instanceof Error ? error : new Error(String(error));
+		if (!this.catchExceptions) throw normalizedError;
+		this.handleException(normalizedError, script, context);
+	}
+	/** Reports an asynchronous subsystem error against its owning Script. */
+	reportError(error, script, context) {
+		this.handleScriptError(error, script, context);
+	}
+	/**
+	* Calls one targeted hook along a captured Script path. Developer errors use
+	* the same exception policy as global Script callbacks.
+	*/
+	callTargeted(path, context, callback) {
+		for (const script of path) try {
+			callback(script);
+		} catch (error) {
+			this.handleScriptError(error, script, context);
+		}
+	}
+	/**
+	* Initializes a script and adds it to the set of scripts which will receive
+	* callbacks. By default, uninitialized descendant scripts in its subtree are
+	* initialized bottom-up first. Concurrent calls share one initialization.
+	* @param script - The script to initialize
+	* @param options - Optional initialization behavior overrides.
+	* @returns A promise which resolves when the script is initialized.
+	*/
+	initScript(script, options) {
+		if (this.disposed) return Promise.reject(/* @__PURE__ */ new Error("ScriptsManager has been disposed."));
+		if (this.activeScripts.has(script) || this.failedScripts.has(script)) return SCRIPT_READY;
+		if (this.pendingInitializations.has(script)) return this.startScriptInit(script);
+		const includeDescendants = options?.includeDescendants ?? true;
+		if (includeDescendants && script.children.length > 0) this.initSubtreeDescendants(script);
+		const prerequisites = includeDescendants && this.pendingInitializations.size > 0 && script.children.length > 0 ? this.collectPendingDescendantPromises(script) : void 0;
+		return this.startScriptInit(script, prerequisites);
+	}
+	initSubtreeDescendants(root) {
+		const stack = [];
+		const postOrder = [];
+		for (let index = 0; index < root.children.length; index++) stack.push(root.children[index]);
+		while (stack.length > 0) {
+			const object = stack.pop();
+			if (object.userData.xrblocksPrivate === true) continue;
+			postOrder.push(object);
+			for (let index = 0; index < object.children.length; index++) stack.push(object.children[index]);
+		}
+		for (let index = postOrder.length - 1; index >= 0; index--) {
+			const object = postOrder[index];
+			if (!object.isXRScript) continue;
+			const descendant = object;
+			if (this.activeScripts.has(descendant) || this.failedScripts.has(descendant)) continue;
+			const prerequisites = !this.pendingInitializations.has(descendant) && this.pendingInitializations.size > 0 && descendant.children.length > 0 ? this.collectPendingDescendantPromises(descendant) : void 0;
+			this.startScriptInit(descendant, prerequisites);
+		}
+	}
+	startScriptInit(script, prerequisites) {
+		if (this.disposed) return Promise.reject(/* @__PURE__ */ new Error("ScriptsManager has been disposed."));
+		if (this.activeScripts.has(script)) return SCRIPT_READY;
+		if (this.failedScripts.has(script)) return SCRIPT_READY;
+		const pending = this.pendingInitializations.get(script);
+		if (pending) {
+			if (pending.connection === "disconnected") pending.connection = "reconnected";
+			return pending.promise;
+		}
+		const entry = {
+			script,
+			prerequisitesSettled: prerequisites && prerequisites.length > 0 ? Promise.allSettled(prerequisites) : void 0,
+			promise: SCRIPT_READY,
+			connection: "connected"
+		};
+		entry.promise = SCRIPT_READY.then(() => this.finishInitialization(entry));
+		this.pendingInitializations.set(script, entry);
+		return entry.promise;
+	}
+	async finishInitialization(entry) {
+		let failed = false;
+		let initializationError;
+		try {
+			if (entry.prerequisitesSettled) await entry.prerequisitesSettled;
+			if (entry.connection === "connected") {
+				try {
+					await this.initScriptFunction(entry.script);
+				} catch (error) {
+					failed = true;
+					initializationError = error;
+					console.error(`An error occurred in script ${entry.script.name || entry.script.constructor.name} [init]:`, error);
+					if (entry.connection === "connected") this.failedScripts.add(entry.script);
+				}
+				if (entry.connection !== "connected") this.disposeScript(entry.script);
+				else if (!failed) {
+					this.activeScripts.add(entry.script);
+					this.failedScripts.delete(entry.script);
+					this.indexScript(entry.script);
+				}
+			}
+		} finally {
+			if (this.pendingInitializations.get(entry.script) === entry) this.pendingInitializations.delete(entry.script);
+		}
+		if (entry.connection === "reconnected") {
+			const prerequisites = this.pendingInitializations.size > 0 && entry.script.children.length > 0 ? this.collectPendingDescendantPromises(entry.script) : void 0;
+			await this.startScriptInit(entry.script, prerequisites);
+			return;
+		}
+		if (initializationError !== void 0) throw initializationError instanceof Error ? initializationError : new Error(String(initializationError));
+	}
+	/**
+	* Uninitializes a script calling dispose and removes it from the set of
+	* scripts which will receive callbacks. A pending initialization is disposed
+	* after it finishes and is never activated.
+	* @param script - The script to uninitialize.
+	*/
+	uninitScript(script) {
+		const pending = this.pendingInitializations.get(script);
+		if (pending) {
+			pending.connection = "disconnected";
+			return;
+		}
+		if (!this.activeScripts.delete(script)) return;
+		this.unindexScript(script);
+		this.disposeScript(script);
+	}
+	/** Disposes every Script generation and prevents further initialization. */
+	dispose() {
+		if (this.disposalPromise) return this.disposalPromise;
+		this.disposed = true;
+		for (const pending of this.pendingInitializations.values()) pending.connection = "disconnected";
+		const scripts = /* @__PURE__ */ new Set([...this.activeScripts, ...this.failedScripts]);
+		const pending = [...this.pendingInitializations.values()].map((entry) => entry.promise);
+		this.activeScripts.clear();
+		this.failedScripts.clear();
+		this.hookScripts.clear();
+		this.orderedGlobalHooks.clear();
+		this.dirtyGlobalHooks.clear();
+		this.seenScripts.clear();
+		this.sceneOrderScripts.length = 0;
+		this.offSceneActiveScripts.clear();
+		this.interactionCandidates.clear();
+		this.syncPromises.length = 0;
+		this.scriptsToStart.length = 0;
+		this.ancestorStack.length = 0;
+		this.disposalPromise = Promise.resolve().then(() => this.finishDisposal(scripts, pending));
+		return this.disposalPromise;
+	}
+	async finishDisposal(scripts, pending) {
+		let firstError;
+		for (const script of scripts) try {
+			this.disposeScript(script);
+		} catch (error) {
+			firstError ??= error;
+		}
+		const pendingResults = await Promise.allSettled(pending);
+		for (const result of pendingResults) if (result.status === "rejected") firstError ??= result.reason;
+		this.pendingInitializations.clear();
+		if (firstError !== void 0) throw firstError;
+	}
+	disposeScript(script) {
+		let firstError;
+		const run = (context, callback) => {
+			try {
+				callback();
+			} catch (error) {
+				const normalizedError = error instanceof Error ? error : new Error(String(error));
+				if (this.catchExceptions) this.handleException(normalizedError, script, context);
+				else firstError ??= normalizedError;
+			}
+		};
+		run("beforeDispose", () => this.beforeDispose?.(script));
+		run("dispose", () => script.dispose());
+		run("afterDispose", () => this.afterDispose?.(script));
+		if (firstError) throw firstError;
+	}
+	collectPendingDescendantPromises(root) {
+		let prerequisites;
+		for (const [candidate, pending] of this.pendingInitializations) if (candidate !== root && isDescendantOf$2(candidate, root)) {
+			prerequisites ??= [];
+			prerequisites.push(pending.promise);
+		}
+		return prerequisites;
+	}
+	/**
+	* Scans the scene in left-to-right pre-order to collect direct-touch
+	* candidates and detect changes in deterministic scene-graph execution order
+	* for global hooks. Any newly discovered or disconnected-pending scripts are
+	* started in exact left-to-right bottom-up post-order from the collected list
+	* without a second scene traversal.
+	*/
+	scanScene(scene, hadOffSceneScripts) {
+		const stack = this.traversalStack;
+		const prevOrder = this.sceneOrderScripts;
+		const prevLength = prevOrder.length;
+		const scriptsToStart = this.scriptsToStart;
+		const checkNonScriptSemantic = hasNonScriptSemanticControls();
+		let sceneOrderIndex = 0;
+		let sceneOrderChanged = hadOffSceneScripts;
+		stack.length = 0;
+		scriptsToStart.length = 0;
+		stack.push(scene);
+		while (stack.length > 0) {
+			const object = stack.pop();
+			if (object.userData.xrblocksPrivate === true) continue;
+			const isScript = object.isXRScript === true;
+			if (object.xb?.manipulation || (isScript ? isSemanticControl(object) || this.hasTargetHandler(object, "direct-touch") : checkNonScriptSemantic && isSemanticControl(object))) this.interactionCandidates.add(object);
+			if (isScript) {
+				const script = object;
+				this.seenScripts.add(script);
+				if (sceneOrderIndex >= prevLength || prevOrder[sceneOrderIndex] !== script) {
+					prevOrder[sceneOrderIndex] = script;
+					sceneOrderChanged = true;
+				}
+				sceneOrderIndex++;
+				if (!this.activeScripts.has(script) && !this.failedScripts.has(script)) {
+					const pending = this.pendingInitializations.get(script);
+					if (pending && pending.connection !== "disconnected") this.syncPromises.push(pending.promise);
+					else scriptsToStart.push(script);
+				}
+			}
+			const children = object.children;
+			for (let index = children.length - 1; index >= 0; index--) stack.push(children[index]);
+		}
+		if (sceneOrderIndex !== prevLength) {
+			prevOrder.length = sceneOrderIndex;
+			sceneOrderChanged = true;
+		}
+		if (sceneOrderChanged) this.markActiveGlobalHooksDirty();
+		if (scriptsToStart.length > 0) this.startPendingScriptsBottomUp();
+	}
+	startPendingScriptsBottomUp() {
+		const scriptsToStart = this.scriptsToStart;
+		const ancestorStack = this.ancestorStack;
+		ancestorStack.length = 0;
+		try {
+			for (let index = 0; index < scriptsToStart.length; index++) {
+				const script = scriptsToStart[index];
+				while (ancestorStack.length > 0 && !isDescendantOf$2(script, ancestorStack[ancestorStack.length - 1])) this.startDiscoveredScript(ancestorStack.pop());
+				ancestorStack.push(script);
+			}
+			while (ancestorStack.length > 0) this.startDiscoveredScript(ancestorStack.pop());
+		} finally {
+			ancestorStack.length = 0;
+			scriptsToStart.length = 0;
+		}
+	}
+	startDiscoveredScript(script) {
+		const prerequisites = !this.pendingInitializations.get(script) && this.pendingInitializations.size > 0 && script.children.length > 0 ? this.collectPendingDescendantPromises(script) : void 0;
+		this.syncPromises.push(this.startScriptInit(script, prerequisites));
+	}
+	/**
+	* Uninitializes any active, pending, or failed scripts (and drops stale
+	* direct-touch candidates) that are no longer connected to `scene` (or were
+	* moved under an `xrblocksPrivate` subtree) without traversing the entire
+	* scene graph.
+	*/
+	pruneDisconnectedScripts(scene) {
+		if (this.disposed) return;
+		for (const script of this.activeScripts) if (!isConnectedToScene(script, scene)) this.uninitScript(script);
+		for (const script of this.pendingInitializations.keys()) if (!isConnectedToScene(script, scene)) this.uninitScript(script);
+		if (this.failedScripts.size > 0) {
+			for (const script of [...this.failedScripts]) if (!isConnectedToScene(script, scene)) {
+				this.failedScripts.delete(script);
+				this.disposeScript(script);
+			}
+		}
+		for (const candidate of this.interactionCandidates) if (!isConnectedToScene(candidate, scene)) this.interactionCandidates.delete(candidate);
+	}
+	/**
+	* Finds all scripts in the scene and initializes them or uninitializes them.
+	* Returns a promise which resolves when all new scripts finish initializing.
+	* @param scene - The main scene which is used to find scripts.
+	*/
+	syncScriptsWithScene(scene) {
+		if (this.disposed) return Promise.reject(/* @__PURE__ */ new Error("ScriptsManager has been disposed."));
+		this.seenScripts.clear();
+		const hadOffSceneScripts = this.offSceneActiveScripts.size > 0;
+		this.offSceneActiveScripts.clear();
+		this.interactionCandidates.clear();
+		this.syncPromises.length = 0;
+		this.scanScene(scene, hadOffSceneScripts);
+		for (const script of this.activeScripts) if (!this.seenScripts.has(script)) this.uninitScript(script);
+		for (const script of this.pendingInitializations.keys()) {
+			if (this.seenScripts.has(script)) continue;
+			const pending = this.pendingInitializations.get(script);
+			if (pending) this.syncPromises.push(pending.promise);
+			this.uninitScript(script);
+		}
+		if (this.failedScripts.size > 0) {
+			for (const script of [...this.failedScripts]) if (!this.seenScripts.has(script)) {
+				this.failedScripts.delete(script);
+				this.disposeScript(script);
+			}
+		}
+		return this.syncPromises.length === 0 ? NO_SCRIPT_CHANGES : Promise.allSettled(this.syncPromises);
+	}
+	markActiveGlobalHooksDirty() {
+		for (const hook of GLOBAL_HOOKS) {
+			const scripts = this.hookScripts.get(hook);
+			if (scripts && scripts.size > 0) this.dirtyGlobalHooks.add(hook);
+		}
+	}
+	rebuildOrderedGlobalHook(hook, scripts) {
+		this.dirtyGlobalHooks.delete(hook);
+		const ordered = [];
+		for (let index = 0; index < this.sceneOrderScripts.length; index++) {
+			const script = this.sceneOrderScripts[index];
+			if (scripts.has(script)) ordered.push(script);
+		}
+		if (this.offSceneActiveScripts.size > 0) {
+			for (const script of this.offSceneActiveScripts) if (scripts.has(script)) ordered.push(script);
+		}
+		this.orderedGlobalHooks.set(hook, ordered);
+		return ordered;
+	}
+	callHook(hook, callback) {
+		const scripts = this.hookScripts.get(hook);
+		if (!scripts || scripts.size === 0) return;
+		if (this.sceneOrderScripts.length === 0) {
+			this.callTargeted(scripts, hook, callback);
+			return;
+		}
+		let ordered = this.orderedGlobalHooks.get(hook);
+		if (!ordered || this.dirtyGlobalHooks.has(hook)) ordered = this.rebuildOrderedGlobalHook(hook, scripts);
+		for (let index = 0; index < ordered.length; index++) {
+			const script = ordered[index];
+			if (!scripts.has(script)) continue;
+			try {
+				callback(script);
+			} catch (error) {
+				this.handleScriptError(error, script, hook);
+			}
+		}
+	}
+	hasOverriddenHook(script, hook) {
+		return !isDefaultScriptMethod(Reflect.get(script, hook));
+	}
+	hasIndexedHook(script, hook) {
+		return this.hookScripts.get(hook)?.has(script) ?? false;
+	}
+	getHookSet(hook) {
+		let scripts = this.hookScripts.get(hook);
+		if (!scripts) {
+			scripts = /* @__PURE__ */ new Set();
+			this.hookScripts.set(hook, scripts);
+		}
+		return scripts;
+	}
+	indexScript(script) {
+		for (const hook of INDEXED_HOOKS) if (this.hasOverriddenHook(script, hook)) {
+			this.getHookSet(hook).add(script);
+			if (GLOBAL_HOOK_SET.has(hook)) this.dirtyGlobalHooks.add(hook);
+		}
+		if (this.seenScripts.has(script)) {
+			if (this.hasTargetHandler(script, "direct-touch")) this.interactionCandidates.add(script);
+		} else this.offSceneActiveScripts.add(script);
+	}
+	unindexScript(script) {
+		for (const [hook, scripts] of this.hookScripts) if (scripts.delete(script) && GLOBAL_HOOK_SET.has(hook)) this.dirtyGlobalHooks.add(hook);
+		if (!script.xb?.manipulation && !isSemanticControl(script)) this.interactionCandidates.delete(script);
+		this.offSceneActiveScripts.delete(script);
+	}
+};
+function isConnectedToScene(object, scene) {
+	let current = object;
+	while (current) {
+		if (current.userData.xrblocksPrivate === true) return false;
+		if (current === scene) return true;
+		current = current.parent;
+	}
+	return false;
+}
+function isDescendantOf$2(object, ancestor) {
+	if (object.userData.xrblocksPrivate === true) return false;
+	let current = object.parent;
+	while (current) {
+		if (current.userData.xrblocksPrivate === true) return false;
+		if (current === ancestor) return true;
+		current = current.parent;
+	}
+	return false;
+}
+function controllerSelectEvent(controller) {
+	return {
+		source: getInteractionSource(controller, controller.inputSource?.hand ? "hand-ray" : controller.userData.isMouse ? "mouse" : "controller-ray"),
+		stopPropagation() {},
+		stopGlobalPropagation() {}
+	};
+}
+function eventForTarget(argument, currentTarget) {
+	if (!argument || typeof argument !== "object") return argument;
+	if (Reflect.get(argument, "currentTarget") === currentTarget) return argument;
+	const event = Object.create(Object.getPrototypeOf(argument));
+	Object.defineProperties(event, Object.getOwnPropertyDescriptors(argument));
+	Object.defineProperty(event, "currentTarget", {
+		enumerable: true,
+		configurable: true,
+		value: currentTarget
+	});
+	return event;
+}
+//#endregion
 //#region src/core/components/WaitFrame.ts
 var WaitFrame = class {
 	constructor() {
@@ -7757,6 +10143,498 @@ var WaitFrame = class {
 		return new Promise((resolve) => {
 			this.callbacks.push(resolve);
 		});
+	}
+};
+//#endregion
+//#region src/core/components/WebXRSessionManager.ts
+let WebXRSessionEventType = /* @__PURE__ */ function(WebXRSessionEventType) {
+	WebXRSessionEventType["UNSUPPORTED"] = "unsupported";
+	WebXRSessionEventType["READY"] = "ready";
+	WebXRSessionEventType["BEFORE_SESSION_START"] = "beforesessionstart";
+	WebXRSessionEventType["SESSION_START"] = "sessionstart";
+	WebXRSessionEventType["SESSION_END"] = "sessionend";
+	WebXRSessionEventType["SESSION_ERROR"] = "sessionerror";
+	return WebXRSessionEventType;
+}({});
+/**
+* Manages the WebXR session lifecycle by extending THREE.EventDispatcher
+* to broadcast its state to any listener.
+*/
+var WebXRSessionManager = class extends THREE.EventDispatcher {
+	constructor(renderer, sessionInit, mode, fallbackToVR = true) {
+		super();
+		this.renderer = renderer;
+		this.sessionInit = sessionInit;
+		this.mode = mode;
+		this.fallbackToVR = fallbackToVR;
+		this.waitingForXRSession = false;
+		this.disposed = false;
+		this.onSessionStartedInternal = async (session) => {
+			if (this.disposed) {
+				await session.end();
+				return;
+			}
+			session.addEventListener("end", this.onSessionEndedInternal);
+			try {
+				this.dispatchEvent({
+					type: "beforesessionstart",
+					session
+				});
+				if (this.disposed) {
+					session.removeEventListener("end", this.onSessionEndedInternal);
+					await session.end();
+					return;
+				}
+				await this.renderer.xr.setSession(session);
+			} catch (error) {
+				const sessionWithFeatures = session;
+				if (isWebGPUBackendActive(this.renderer) && !sessionWithFeatures.enabledFeatures?.includes("webgpu")) console.error("WebXR session did not grant the \"webgpu\" feature even though XRGPUBinding was present. In Chrome on Android XR, enable both chrome://flags/#webxr-webgpu-binding and chrome://flags/#webxr-projection-layers, or launch with ?forceWebGL=true to use the WebGL2 fallback.");
+				session.removeEventListener("end", this.onSessionEndedInternal);
+				try {
+					await session.end();
+				} catch (cleanupError) {
+					throw new AggregateError([error, cleanupError], "XR renderer setup failed and the session could not be closed.");
+				}
+				throw error;
+			}
+			if (this.disposed) {
+				session.removeEventListener("end", this.onSessionEndedInternal);
+				await session.end();
+				return;
+			}
+			this.currentSession = session;
+			this.dispatchEvent({
+				type: "sessionstart",
+				session
+			});
+		};
+		this.onSessionEndedInternal = () => {
+			this.currentSession?.removeEventListener("end", this.onSessionEndedInternal);
+			this.currentSession = void 0;
+			if (!this.disposed) this.dispatchEvent({ type: "sessionend" });
+		};
+	}
+	/**
+	* Checks for WebXR support and availability of the requested session mode.
+	* This should be called to initialize the manager and trigger the first
+	* events.
+	*/
+	async initialize() {
+		if (!("xr" in navigator)) {
+			console.warn("WebXR not supported");
+			this.xrModeSupported = false;
+			this.dispatchEvent({ type: "unsupported" });
+			return;
+		}
+		let modeSupported = false;
+		try {
+			modeSupported = await navigator.xr.isSessionSupported(this.mode) || false;
+			if (!modeSupported && this.canFallBackToVR()) {
+				modeSupported = await navigator.xr.isSessionSupported("immersive-vr") || false;
+				if (modeSupported) {
+					console.info("immersive-ar not supported; falling back to immersive-vr");
+					this.mode = "immersive-vr";
+				}
+			}
+		} catch (e) {
+			if (this.disposed) return;
+			console.error("Error getting isSessionSupported", e);
+			this.xrModeSupported = false;
+			this.dispatchEvent({ type: "unsupported" });
+			return;
+		}
+		if (this.disposed) return;
+		if (modeSupported) {
+			this.xrModeSupported = true;
+			this.sessionOptions = {
+				...this.sessionInit,
+				optionalFeatures: this.sessionInit.optionalFeatures || []
+			};
+			this.dispatchEvent({
+				type: "ready",
+				sessionOptions: this.sessionOptions
+			});
+			if (navigator.xr.offerSession !== void 0) navigator.xr.offerSession(this.mode, this.sessionOptions).then(this.onSessionStartedInternal).catch((err) => {
+				console.warn(err);
+			});
+		} else {
+			console.log(`${this.mode} not supported`);
+			this.xrModeSupported = false;
+			this.dispatchEvent({ type: "unsupported" });
+		}
+	}
+	/**
+	* Whether an unsupported immersive-ar request can use immersive-vr instead.
+	* A VR session may not grant camera access or depth sensing, so apps that
+	* require either keep the unsupported path.
+	*/
+	canFallBackToVR() {
+		const required = this.sessionInit.requiredFeatures ?? [];
+		return this.fallbackToVR && this.mode === "immersive-ar" && !required.includes("camera-access") && !required.includes("depth-sensing");
+	}
+	/**
+	* Requests and initializes a WebXR session.
+	*/
+	startSession() {
+		if (this.disposed) throw new Error("WebXRSessionManager has been disposed");
+		else if (this.xrModeSupported === void 0) throw new Error("Initialize not yet complete");
+		else if (!this.xrModeSupported) throw new Error("WebXR not supported");
+		else if (this.currentSession) throw new Error("Session already started");
+		else if (this.waitingForXRSession) throw new Error("Waiting for session to start");
+		this.waitingForXRSession = true;
+		navigator.xr.requestSession(this.mode, this.sessionOptions).then(this.onSessionStartedInternal).finally(() => {
+			this.waitingForXRSession = false;
+		}).catch((err) => {
+			console.error("Error requesting session", err, "mode:", this.mode, "sesionOptions:", this.sessionOptions);
+			if (!this.disposed) this.dispatchEvent({
+				type: "sessionerror",
+				error: err
+			});
+		});
+	}
+	/**
+	* Ends the WebXR session.
+	*/
+	async endSession() {
+		const session = this.currentSession;
+		if (!session) throw new Error("No session to end");
+		try {
+			await session.end();
+		} finally {
+			session.removeEventListener("end", this.onSessionEndedInternal);
+			if (this.currentSession === session) this.currentSession = void 0;
+		}
+	}
+	/**
+	* Returns whether XR is supported. Will be undefined until initialize is
+	* complete.
+	*/
+	isXRSupported() {
+		return this.xrModeSupported;
+	}
+	getSessionOptions() {
+		return this.sessionOptions;
+	}
+	dispose() {
+		if (this.disposalPromise) return this.disposalPromise;
+		this.disposed = true;
+		this.disposalPromise = this.currentSession ? this.endSession() : Promise.resolve();
+		return this.disposalPromise;
+	}
+};
+//#endregion
+//#region src/core/components/XRButton.ts
+const XRBUTTON_WRAPPER_ID = "XRButtonWrapper";
+const XRBUTTON_CLASS = "XRButton";
+var XRButton = class {
+	constructor(sessionManager, permissionsManager, appTitle = "", appDescription = "", startText = "ENTER XR", endText = "END XR", invalidText = "XR NOT SUPPORTED", startSimulatorText = "START SIMULATOR", showEnterSimulatorButton = false, startSimulator = () => {}, permissions = {
+		geolocation: false,
+		camera: false,
+		microphone: false
+	}) {
+		this.sessionManager = sessionManager;
+		this.permissionsManager = permissionsManager;
+		this.appTitle = appTitle;
+		this.appDescription = appDescription;
+		this.startText = startText;
+		this.endText = endText;
+		this.invalidText = invalidText;
+		this.startSimulatorText = startSimulatorText;
+		this.startSimulator = startSimulator;
+		this.permissions = permissions;
+		this.domElement = document.createElement("div");
+		this.simulatorButtonElement = document.createElement("button");
+		this.xrButtonElement = document.createElement("button");
+		this.errorElement = document.createElement("p");
+		this.disposed = false;
+		this.startingSimulator = false;
+		this.onUnsupported = () => this.showXRNotSupported();
+		this.onReady = () => this.onSessionReady();
+		this.onSessionStart = () => this.onSessionStarted();
+		this.onSessionEnd = () => this.onSessionEnded();
+		this.onSessionError = (event) => this.showError(event.error);
+		this.domElement.id = XRBUTTON_WRAPPER_ID;
+		this.createXRAppTitle();
+		this.createXRAppDescription();
+		this.createXRButtonElement();
+		if (showEnterSimulatorButton) this.createSimulatorButton();
+		this.createErrorElement();
+		this.sessionManager.addEventListener("unsupported", this.onUnsupported);
+		this.sessionManager.addEventListener("ready", this.onReady);
+		this.sessionManager.addEventListener("sessionstart", this.onSessionStart);
+		this.sessionManager.addEventListener("sessionend", this.onSessionEnd);
+		this.sessionManager.addEventListener("sessionerror", this.onSessionError);
+	}
+	createErrorElement() {
+		this.errorElement.className = "XRButtonError";
+		this.errorElement.setAttribute("role", "alert");
+		this.errorElement.style.maxWidth = "min(90vw, 40rem)";
+		this.errorElement.hidden = true;
+		this.domElement.appendChild(this.errorElement);
+	}
+	showError(error, mode = "XR") {
+		if (this.disposed) return;
+		const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+		this.errorElement.textContent = `${mode} could not start. ${detail}`;
+		this.errorElement.hidden = false;
+		if (mode === "Simulator") return;
+		this.xrButtonElement.textContent = this.sessionManager.currentSession ? this.endText : this.startText;
+		this.xrButtonElement.disabled = this.startingSimulator;
+		this.simulatorButtonElement.disabled = this.startingSimulator || !!this.sessionManager.currentSession;
+	}
+	createSimulatorButton() {
+		this.simulatorButtonElement.classList.add(XRBUTTON_CLASS);
+		this.simulatorButtonElement.innerText = this.startSimulatorText;
+		this.simulatorButtonElement.onclick = async () => {
+			if (this.disposed || this.simulatorButtonElement.disabled) return;
+			this.setSimulatorStarting(true);
+			this.errorElement.textContent = "";
+			this.errorElement.hidden = true;
+			try {
+				await this.startSimulator();
+				if (!this.disposed) this.domElement.remove();
+			} catch (error) {
+				if (this.disposed) return;
+				this.setSimulatorStarting(false);
+				this.showError(error, "Simulator");
+			}
+		};
+		this.domElement.appendChild(this.simulatorButtonElement);
+	}
+	createXRAppTitle() {
+		if (!this.appTitle) return;
+		const appTitle = document.createElement("h1");
+		appTitle.textContent = this.appTitle;
+		this.domElement.appendChild(appTitle);
+	}
+	createXRAppDescription() {
+		if (!this.appDescription) return;
+		const appDescription = document.createElement("h4");
+		appDescription.textContent = this.appDescription;
+		this.domElement.appendChild(appDescription);
+	}
+	createXRButtonElement() {
+		this.xrButtonElement.classList.add(XRBUTTON_CLASS);
+		this.xrButtonElement.disabled = true;
+		this.xrButtonElement.textContent = "...";
+		this.domElement.appendChild(this.xrButtonElement);
+	}
+	onSessionReady() {
+		this.errorElement.textContent = "";
+		this.errorElement.hidden = true;
+		const button = this.xrButtonElement;
+		button.style.display = "";
+		button.innerHTML = this.startText;
+		button.disabled = this.startingSimulator;
+		this.simulatorButtonElement.disabled = this.startingSimulator;
+		const allowsVideoFallback = this.sessionManager.getSessionOptions()?.optionalFeatures?.includes("camera-access");
+		button.onclick = () => {
+			if (this.disposed || button.disabled) return;
+			this.errorElement.textContent = "";
+			this.errorElement.hidden = true;
+			button.textContent = "ENTERING XR...";
+			button.disabled = true;
+			this.simulatorButtonElement.disabled = true;
+			this.permissionsManager.checkAndRequestPermissions(this.permissions, { allowVideoFallback: allowsVideoFallback }).then((result) => {
+				if (this.disposed) return;
+				if (result.granted) this.sessionManager.startSession();
+				else this.showError(new Error(result.error || "Browser permission was not granted."));
+			}).catch((error) => this.showError(error));
+		};
+	}
+	showXRNotSupported() {
+		this.xrButtonElement.textContent = this.invalidText;
+		this.xrButtonElement.disabled = true;
+	}
+	async onSessionStarted() {
+		this.errorElement.textContent = "";
+		this.errorElement.hidden = true;
+		this.xrButtonElement.innerHTML = this.endText;
+		this.xrButtonElement.disabled = this.startingSimulator;
+		this.simulatorButtonElement.disabled = true;
+		this.xrButtonElement.onclick = () => {
+			this.sessionManager.endSession();
+		};
+	}
+	onSessionEnded() {
+		this.onSessionReady();
+	}
+	setSimulatorStarting(starting) {
+		if (this.disposed) return;
+		this.startingSimulator = starting;
+		this.simulatorButtonElement.disabled = starting || !!this.sessionManager.currentSession;
+		this.xrButtonElement.disabled = starting || this.sessionManager.isXRSupported() !== true;
+	}
+	dispose() {
+		if (this.disposed) return;
+		this.disposed = true;
+		this.sessionManager.removeEventListener("unsupported", this.onUnsupported);
+		this.sessionManager.removeEventListener("ready", this.onReady);
+		this.sessionManager.removeEventListener("sessionstart", this.onSessionStart);
+		this.sessionManager.removeEventListener("sessionend", this.onSessionEnd);
+		this.sessionManager.removeEventListener("sessionerror", this.onSessionError);
+		this.simulatorButtonElement.onclick = null;
+		this.xrButtonElement.onclick = null;
+		this.domElement.remove();
+	}
+};
+//#endregion
+//#region src/core/components/XREffects.ts
+var XRPass = class extends Pass {
+	render(_renderer, _writeBuffer, _readBuffer, _deltaTime, _maskActive, _viewId = 0) {}
+};
+/**
+* XREffects manages the XR rendering pipeline.
+* Use core.effects
+* It handles multiple passes and render targets for applying effects to XR
+* scenes.
+*/
+var XREffects = class {
+	constructor(renderer, scene, timer) {
+		this.renderer = renderer;
+		this.scene = scene;
+		this.timer = timer;
+		this.passes = [];
+		this.renderTargets = [];
+		this.dimensions = new THREE.Vector2();
+	}
+	setRenderTarget(target) {
+		this.renderer.setRenderTarget(target);
+	}
+	/**
+	* Adds a pass to the effect pipeline.
+	*/
+	addPass(pass) {
+		pass.renderToScreen = false;
+		this.passes.push(pass);
+	}
+	/**
+	* Sets up render targets for the effect pipeline.
+	*/
+	setupRenderTargets(dimensions) {
+		const defaultTarget = this.renderer.getRenderTarget();
+		if (defaultTarget == null) return;
+		const neededRenderTargets = this.renderer.xr.isPresenting ? 4 : 2;
+		for (let i = 0; i < neededRenderTargets; i++) if (i >= this.renderTargets.length || this.renderTargets[i].width != dimensions.x || this.renderTargets[i].height != dimensions.y) {
+			this.renderTargets[i]?.depthTexture?.dispose();
+			this.renderTargets[i]?.dispose();
+			this.renderTargets[i] = defaultTarget.clone();
+			const hasStencil = this.renderTargets[i].stencilBuffer;
+			this.renderTargets[i].depthTexture = new THREE.DepthTexture(dimensions.x, dimensions.y, hasStencil ? THREE.UnsignedInt248Type : THREE.UnsignedIntType, void 0, void 0, void 0, void 0, void 0, void 0, hasStencil ? THREE.DepthStencilFormat : THREE.DepthFormat);
+		}
+		for (let i = neededRenderTargets; i < this.renderTargets.length; i++) {
+			this.renderTargets[i].depthTexture?.dispose();
+			this.renderTargets[i].dispose();
+		}
+	}
+	/**
+	* Renders the XR effects.
+	*/
+	render(camera) {
+		this.renderer.getDrawingBufferSize(this.dimensions);
+		this.setupRenderTargets(this.dimensions);
+		this.renderer.xr.cameraAutoUpdate = false;
+		if (!this.renderer.getRenderTarget()) return;
+		if (this.renderer.xr.isPresenting) this.renderXr();
+		else this.renderSimulator(camera);
+	}
+	renderXr() {
+		assertWebGLRenderer(this.renderer, "XREffects.renderXr");
+		const defaultTarget = this.renderer.getRenderTarget();
+		const renderer = this.renderer;
+		const xrEnabled = renderer.xr.enabled;
+		const xrIsPresenting = renderer.xr.isPresenting;
+		const prevAutoClearColor = renderer.autoClearColor;
+		const renderTargets = this.renderTargets;
+		renderer.xr.cameraAutoUpdate = false;
+		renderer.xr.enabled = false;
+		const deltaTime = this.timer.getDelta();
+		const numCameras = renderer.xr.getCamera().cameras.length;
+		if (numCameras > 0) {
+			const prevMatrixWorldAutoUpdate = this.scene.matrixWorldAutoUpdate;
+			if (prevMatrixWorldAutoUpdate) this.scene.updateMatrixWorld();
+			this.scene.matrixWorldAutoUpdate = false;
+			try {
+				for (let camIndex = 0; camIndex < numCameras; ++camIndex) {
+					const cam = renderer.xr.getCamera().cameras[camIndex];
+					renderer.setViewport(cam.viewport);
+					this.setRenderTarget(renderTargets[camIndex]);
+					renderer.clear();
+					renderer.xr.isPresenting = true;
+					renderer.render(this.scene, cam);
+				}
+			} finally {
+				this.scene.matrixWorldAutoUpdate = prevMatrixWorldAutoUpdate;
+			}
+			this.setRenderTarget(defaultTarget);
+			renderer.clear();
+			renderer.xr.isPresenting = false;
+			renderer.autoClearColor = false;
+			for (let eye = 0; eye < numCameras; eye++) {
+				for (let i = 0; i < this.passes.length - 1; ++i) {
+					const lastRenderTargetIndex = i % 2;
+					const nextRenderTargetIndex = (i + 1) % 2;
+					defaultTarget.viewport.set(eye * this.dimensions.x / numCameras, 0, this.dimensions.x / numCameras, this.dimensions.y);
+					this.passes[i].render(renderer, this.renderTargets[2 * nextRenderTargetIndex + eye], this.renderTargets[2 * lastRenderTargetIndex + eye], deltaTime, false, eye);
+				}
+				if (this.passes.length > 0) {
+					const lastRenderTargetIndex = (this.passes.length - 1) % 2;
+					defaultTarget.viewport.set(eye * this.dimensions.x / numCameras, 0, this.dimensions.x / numCameras, this.dimensions.y);
+					this.passes[this.passes.length - 1].render(renderer, defaultTarget, this.renderTargets[2 * lastRenderTargetIndex + eye], deltaTime, false, eye);
+				}
+			}
+			renderer.autoClearColor = prevAutoClearColor;
+			renderer.xr.enabled = xrEnabled;
+			renderer.xr.isPresenting = xrIsPresenting;
+		}
+	}
+	renderSimulator(camera) {
+		const defaultTarget = this.renderer.getRenderTarget();
+		const renderer = this.renderer;
+		const xrEnabled = renderer.xr.enabled;
+		const prevAutoClearColor = renderer.autoClearColor;
+		renderer.xr.cameraAutoUpdate = false;
+		renderer.xr.enabled = false;
+		const deltaTime = this.timer.getDelta();
+		if (this.passes.length === 0) {
+			this.setRenderTarget(defaultTarget);
+			renderer.render(this.scene, camera);
+			renderer.xr.enabled = xrEnabled;
+			return;
+		}
+		this.setRenderTarget(this.renderTargets[0]);
+		renderer.clear();
+		renderer.render(this.scene, camera);
+		this.setRenderTarget(defaultTarget);
+		renderer.clear();
+		renderer.autoClearColor = false;
+		for (let i = 0; i < this.passes.length - 1; ++i) {
+			const lastRenderTargetIndex = i % 2;
+			const nextRenderTargetIndex = (i + 1) % 2;
+			this.passes[i].render(renderer, this.renderTargets[nextRenderTargetIndex], this.renderTargets[lastRenderTargetIndex], deltaTime, false, 0);
+		}
+		if (this.passes.length > 0) {
+			const lastRenderTargetIndex = (this.passes.length - 1) % 2;
+			this.passes[this.passes.length - 1].render(renderer, defaultTarget, this.renderTargets[lastRenderTargetIndex], deltaTime, false, 0);
+		}
+		renderer.autoClearColor = prevAutoClearColor;
+		renderer.xr.enabled = xrEnabled;
+	}
+	dispose() {
+		let firstError;
+		for (const target of this.renderTargets) for (const dispose of [() => target.depthTexture?.dispose(), () => target.dispose()]) try {
+			dispose();
+		} catch (error) {
+			firstError ??= error;
+		}
+		this.renderTargets.length = 0;
+		for (const pass of this.passes) try {
+			pass.dispose();
+		} catch (error) {
+			firstError ??= error;
+		}
+		this.passes.length = 0;
+		if (firstError !== void 0) throw firstError;
 	}
 };
 //#endregion
@@ -7828,6 +10706,42 @@ var XRReferenceSpaceCache = class {
 		return new XRRigidTransform(tempPosition, tempOrientation);
 	}
 };
+//#endregion
+//#region src/debug/DebugGlobals.ts
+let lifecycle;
+function registerDebugGlobals(sdk) {
+	if (!debugRequestedByUrl() || typeof window === "undefined") return;
+	const debugWindow = window;
+	if ("xb" in debugWindow || "xbReady" in debugWindow) {
+		console.warn("XR Blocks debug globals were not installed because window.xb or window.xbReady is already defined.");
+		return;
+	}
+	let resolveReady;
+	let rejectReady;
+	const ready = new Promise((resolve, reject) => {
+		resolveReady = resolve;
+		rejectReady = reject;
+	});
+	ready.catch(() => void 0);
+	debugWindow.xb = sdk;
+	debugWindow.xbReady = ready;
+	lifecycle = {
+		core: sdk.core,
+		resolve: resolveReady,
+		reject: rejectReady
+	};
+}
+function markDebugReady(core) {
+	if (lifecycle?.core === core) lifecycle.resolve();
+}
+function markDebugFailed(core, error) {
+	if (lifecycle?.core === core) lifecycle.reject(error);
+}
+function debugRequestedByUrl() {
+	if (typeof window === "undefined") return false;
+	const value = new URLSearchParams(window.location.search).get("debug")?.toLowerCase();
+	return value === "1" || value === "true";
+}
 //#endregion
 //#region src/depth/DepthTextures.ts
 var DepthTextures = class {
@@ -8696,6 +11610,7 @@ var Depth = class Depth {
 		this.lastDepthMeshUpdateTime = 0;
 		this.requestedSecondaryViews = false;
 		this.requestedDepth = false;
+		this.warnedGPUDepthWithWebGPU = false;
 		if (Depth.instance) return Depth.instance;
 		Depth.instance = this;
 	}
@@ -8947,7 +11862,6 @@ var Depth = class Depth {
 	}
 	updateLocalDepth(frame) {
 		const session = frame.session;
-		const binding = this.renderer.xr.getBinding?.() ?? null;
 		if (session.depthActive !== void 0 && this.depthClientsInitialized) {
 			const needsDepth = this.depthClients.size > 0;
 			if (session.depthActive && !needsDepth) session.pauseDepthSensing?.();
@@ -8961,7 +11875,14 @@ var Depth = class Depth {
 				const view = pose.views[viewId];
 				this.view[viewId] = view;
 				if (session.depthUsage === "gpu-optimized") {
-					const depthData = binding?.getDepthInformation(view);
+					if (isWebGPURenderer(this.renderer)) {
+						if (!this.warnedGPUDepthWithWebGPU) {
+							this.warnedGPUDepthWithWebGPU = true;
+							console.warn("WebXR GPU depth requires THREE.WebGLRenderer, so depth is off for this session.");
+						}
+						return;
+					}
+					const depthData = this.renderer.xr.getBinding?.()?.getDepthInformation(view);
 					if (!depthData) return;
 					this.updateGPUDepthData(depthData, viewId);
 				} else if (this.shouldUpdateView(viewId)) {
@@ -9062,9 +11983,10 @@ var Depth = class Depth {
 /**
 * Shader for the Reticle UI component.
 *
-* This shader renders a dynamic, anti-aliased circle that provides visual
-* feedback for user interaction. It can smoothly transition between a hollow
-* ring (idle/hover state) and a solid, shrinking circle (pressed state).
+* This shader renders a dynamic, anti-aliased circle with a dark outer border
+* that provides visual feedback for user interaction. Its translucent inner
+* fill smoothly turns opaque in the pressed state while the ring keeps its
+* proportions.
 * The anti-aliasing is achieved using screen-space derivatives (fwidth) to
 * ensure crisp edges at any resolution or distance.
 */
@@ -9093,10 +12015,11 @@ const ReticleShader = {
 
   varying vec2 vTexCoord;
 
+  const float RETICLE_GRADIENT_START_RATIO = ${glslFloat(RETICLE_GRADIENT_START_RATIO)};
+
   void main(void) {
     // Distance from center of quad.
     highp float dist = distance(vTexCoord, vec2(0.5f, 0.5f));
-    if (dist > 0.45) discard;
 
     // Get the rate of change of dist on x and y.
     highp vec2 dist_grad = vec2(dFdx(dist), dFdy(dist));
@@ -9121,28 +12044,14 @@ const ReticleShader = {
     const vec4 outer_ring_color = vec4(0.077, 0.077, 0.077, 1.0);
     // 0.5 - stoke_width (0.75dp = 0.04 approx)
     const float gradient_end = 0.46;
-    // 73% of gradient_end
-    const float gradient_start = 0.33;
-    // gradient_end - 130% stoke_width. Additional 30% to account for the down scaling.
-    const float pressed_inner_radius = 0.41;
+    const float gradient_start = gradient_end * RETICLE_GRADIENT_START_RATIO;
 
-    vec4 unpressed_inner_color =
-            mix(inner_base_color, inner_gradient_color,
+    vec4 inner_color = mix(inner_base_color, pressed_inner_color, uPressed);
+    vec4 gradient_color =
+            mix(inner_color, inner_gradient_color,
                     smoothstep(gradient_start, gradient_end, dist));
-    vec4 unpressed_color =
-            mix(unpressed_inner_color, outer_ring_color,
-                    step(gradient_end, dist));
-
-    // Builds a smooth gradient to fade between colors.
-    highp float smooth_distance = antialias_dist * 4.0;
-    float percent_to_inner_rad = max(pressed_inner_radius - dist, 0.0) / pressed_inner_radius;
-    highp float pressed_color_t = 1.0 - percent_to_inner_rad;
-    pressed_color_t -= (1.0 - smooth_distance);
-    pressed_color_t *= (1.0 / smooth_distance);
-    pressed_color_t = clamp(pressed_color_t, 0.0, 1.0);
-    vec4 pressed_color = mix(pressed_inner_color, outer_ring_color, pressed_color_t);
-
-    vec4 final_color = mix(unpressed_color, pressed_color, uPressed);
+    vec4 final_color =
+            mix(gradient_color, outer_ring_color, step(gradient_end, dist));
     gl_FragColor = final_color * outer_alpha;
     // Converts to straight alpha.
     gl_FragColor.rgb = gl_FragColor.rgb / max(gl_FragColor.a, 0.001);
@@ -9154,6 +12063,19 @@ const ReticleShader = {
 const HOVER_RING_BRIGHTNESS = .4;
 const HOVER_RING_OPACITY = .7;
 const RETICLE_RENDER_ORDER = 2e9;
+/** Scale of a fully pressed reticle relative to its unpressed size. */
+const PRESSED_SCALE = .7;
+/**
+* Change in distance scale per meter from REFERENCE_DISTANCE.
+*/
+const DISTANCE_SCALE_RATE = .5;
+/** Distance from the viewer, in meters, where the distance scale is 1. */
+const REFERENCE_DISTANCE = 1;
+/**
+* Default outer radius of the reticle in meters at REFERENCE_DISTANCE, before
+* it scales with distance.
+*/
+const DEFAULT_RETICLE_OUTER_RADIUS = .012;
 /**
 * A 3D visual marker used to indicate a user's aim or interaction
 * point in an XR scene. It orients itself to surfaces it intersects with and
@@ -9167,7 +12089,7 @@ var Reticle = class extends THREE.Mesh {
 	* @param depthTest - Determines if the reticle should be occluded by other
 	* objects. Defaults to `false` to ensure it is always visible.
 	*/
-	constructor(innerRadius = 0, outerRadius = .019, depthTest = false) {
+	constructor(innerRadius = 0, outerRadius = DEFAULT_RETICLE_OUTER_RADIUS, depthTest = false) {
 		const uniforms = {
 			uColor: { value: new THREE.Color(16777215) },
 			uPressed: { value: 0 }
@@ -9188,6 +12110,9 @@ var Reticle = class extends THREE.Mesh {
 		this.newRotation = new THREE.Quaternion();
 		this.objectRotation = new THREE.Quaternion();
 		this.normalVector = new THREE.Vector3();
+		this.worldPosition = new THREE.Vector3();
+		this.pressedScale = 1;
+		this.distanceScale = 1;
 		this.uniforms = uniforms;
 		this.depthTestEnabled = depthTest;
 		this.rotationSmoothing = .8;
@@ -9262,7 +12187,8 @@ var Reticle = class extends THREE.Mesh {
 	setPressed(pressed) {
 		this.uniforms.uPressed.value = pressed ? 1 : 0;
 		this.syncUniforms?.();
-		this.scale.setScalar(pressed ? .7 : 1);
+		this.pressedScale = pressed ? PRESSED_SCALE : 1;
+		this.updateScale();
 	}
 	/**
 	* Sets the pressed state as a continuous value for smooth animations.
@@ -9272,7 +12198,26 @@ var Reticle = class extends THREE.Mesh {
 	setPressedAmount(pressedAmount) {
 		this.uniforms.uPressed.value = pressedAmount;
 		this.syncUniforms?.();
-		this.scale.setScalar(lerp(1, .7, pressedAmount));
+		this.pressedScale = lerp(1, PRESSED_SCALE, pressedAmount);
+		this.updateScale();
+	}
+	/**
+	* Scales the reticle with its distance from the viewer so it stays legible
+	* far away without covering nearby UI. The scale is 1 at 1 meter and
+	* changes by 0.5 per meter, multiplied by the pressed scale.
+	* @param cameraWorldPosition - The viewer's world-space position.
+	*/
+	updateDistanceScale(cameraWorldPosition) {
+		this.worldPosition.copy(this.position);
+		if (this.parent) this.worldPosition.applyMatrix4(this.parent.matrixWorld);
+		const distance = this.worldPosition.distanceTo(cameraWorldPosition);
+		this.distanceScale = 1 + DISTANCE_SCALE_RATE * (distance - REFERENCE_DISTANCE);
+		this.updateScale();
+	}
+	/** Returns the reticle to its base size, keeping the pressed scale. */
+	resetDistanceScale() {
+		this.distanceScale = 1;
+		this.updateScale();
 	}
 	/**
 	* Shows a ring around the reticle while it hovers over an interactable
@@ -9291,6 +12236,9 @@ var Reticle = class extends THREE.Mesh {
 		this.intersection = void 0;
 		this.targetObject = void 0;
 		super.dispose();
+	}
+	updateScale() {
+		this.scale.setScalar(this.distanceScale * this.pressedScale);
 	}
 	/**
 	* Overrides the default raycast method to make the reticle ignored by
@@ -9901,6 +12849,7 @@ var PinchFilter = class {
 };
 //#endregion
 //#region src/input/Input.ts
+const NUM_CONTROLLER_SLOTS = 4;
 var ActiveControllers = class extends THREE.Group {
 	constructor(..._args) {
 		super(..._args);
@@ -9923,6 +12872,8 @@ var Input = class {
 		this.controllers = [];
 		this.controllerGrips = [];
 		this.hands = [];
+		this.controllerHands = [];
+		this.placeholderHands = [];
 		this.pivotsEnabled = false;
 		this.gazeController = new GazeController();
 		this.mouseController = new MouseController();
@@ -9947,6 +12898,8 @@ var Input = class {
 		this.activeControllers = new ActiveControllers();
 		this.reticles = new Reticles();
 		this.ownedReticles = new Set(this.gazeController.reticle ? [this.gazeController.reticle] : []);
+		this.handMeshVisualHandles = /* @__PURE__ */ new Set();
+		this.handModelCleanups = [];
 		this.raySourceInputs = [];
 		this.raySourceSlots = /* @__PURE__ */ new Map();
 		this.directTouchInputs = [];
@@ -9974,21 +12927,24 @@ var Input = class {
 		if (!options.controllers.enabled) return;
 		const controllers = this.controllers;
 		const controllerGrips = this.controllerGrips;
-		for (let i = 0; i < 2; ++i) {
+		for (let i = 0; i < NUM_CONTROLLER_SLOTS; ++i) {
 			controllers.push(renderer.xr.getController(i));
 			controllers[i].userData.id = i;
 			this.builtInControllers.add(controllers[i]);
 			this.activeControllers.add(this.controllers[i]);
 		}
+		this.gazeController.userData.id = controllers.length;
 		controllers.push(this.gazeController);
+		this.mouseController.userData.id = controllers.length;
 		controllers.push(this.mouseController);
 		this.activeControllers.add(this.mouseController);
+		this.gamepadController.userData.id = controllers.length;
 		controllers.push(this.gamepadController);
 		this.activeControllers.add(this.gamepadController);
 		if (options.controllers.enabled) {
 			if (options.controllers.visualization) {
 				const controllerModelFactory = new XRControllerModelFactory();
-				for (let i = 0; i < 2; ++i) {
+				for (let i = 0; i < NUM_CONTROLLER_SLOTS; ++i) {
 					controllerGrips.push(renderer.xr.getControllerGrip(i));
 					controllerGrips[i].add(controllerModelFactory.createControllerModel(controllerGrips[i]));
 					this.activeControllers.add(controllerGrips[i]);
@@ -9996,38 +12952,92 @@ var Input = class {
 			}
 			if (options.hands.enabled) {
 				for (let i = 0; i < 2; ++i) {
-					this.hands.push(renderer.xr.getHand(i));
-					this.activeControllers.add(this.hands[i]);
+					const placeholder = Object.assign(new THREE.Group(), {
+						joints: {},
+						inputState: { pinching: false }
+					});
+					placeholder.visible = false;
+					this.placeholderHands.push(placeholder);
+					this.hands.push(placeholder);
 				}
-				if (options.hands.visualization) {
-					if (options.hands.visualizeJoints) {
-						console.log("Visualize hand joints.");
-						const handModelFactory = new XRHandModelFactory();
-						for (let i = 0; i < 2; ++i) {
-							const handModel = handModelFactory.createHandModel(this.hands[i], "boxes");
-							handModel.xb = {
-								...handModel.xb,
-								pointerEvents: "none"
-							};
-							this.hands[i].add(handModel);
+				for (let i = 0; i < NUM_CONTROLLER_SLOTS; ++i) {
+					const hand = renderer.xr.getHand(i);
+					this.controllerHands.push(hand);
+					this.activeControllers.add(hand);
+				}
+				if (options.hands.visualization && options.hands.visualizeMeshes) {
+					console.log("Visualize hand meshes.");
+					const meshOptions = options.hands.mesh;
+					const useStylizedMesh = meshOptions.style === "outline";
+					let handVisualsDisposed = false;
+					const handVisualByModel = /* @__PURE__ */ new Map();
+					const handSpaceByModel = /* @__PURE__ */ new Map();
+					const connectedSpaces = /* @__PURE__ */ new Set();
+					const handModelFactory = new XRHandModelFactory(null, (object) => {
+						const handModel = object.parent;
+						const expectedSpace = handModel ? handSpaceByModel.get(handModel) : void 0;
+						if (handVisualsDisposed || !handModel || !expectedSpace || handModel.parent !== expectedSpace || !connectedSpaces.has(expectedSpace)) {
+							object.removeFromParent();
+							return;
 						}
+						for (const child of [...handModel.children]) if (child !== object) child.removeFromParent();
+						if (!useStylizedMesh) return;
+						const existing = handVisualByModel.get(handModel);
+						if (existing) {
+							existing.dispose();
+							this.handMeshVisualHandles.delete(existing);
+						}
+						const handle = applyStylizedHandAppearance(object, meshOptions, this.handMaterialFactory);
+						if (handle) {
+							handVisualByModel.set(handModel, handle);
+							this.handMeshVisualHandles.add(handle);
+						}
+					});
+					if (meshOptions.profilePath) handModelFactory.setPath(meshOptions.profilePath);
+					this.handModelCleanups.push(() => {
+						handVisualsDisposed = true;
+					});
+					const visualHandSpaces = [...this.controllerHands];
+					if (useStylizedMesh) for (const placeholder of this.placeholderHands) {
+						this.activeControllers.add(placeholder);
+						visualHandSpaces.push(placeholder);
 					}
-					if (options.hands.visualizeMeshes) {
-						console.log("Visualize hand meshes.");
-						const handModelFactory = new XRHandModelFactory();
-						for (let i = 0; i < 2; ++i) {
-							const handModel = handModelFactory.createHandModel(this.hands[i], "mesh");
-							handModel.xb = {
-								...handModel.xb,
-								pointerEvents: "none"
-							};
-							this.hands[i].add(handModel);
-						}
+					for (const handSpace of visualHandSpaces) {
+						const onConnected = (event) => {
+							if (event.data?.hand) connectedSpaces.add(handSpace);
+						};
+						handSpace.addEventListener("connected", onConnected);
+						const handModel = handModelFactory.createHandModel(handSpace, "mesh");
+						handModel.xb = {
+							...handModel.xb,
+							pointerEvents: "none"
+						};
+						handSpaceByModel.set(handModel, handSpace);
+						handSpace.add(handModel);
+						const onDisconnected = () => {
+							connectedSpaces.delete(handSpace);
+							const handle = handVisualByModel.get(handModel);
+							if (handle) {
+								handle.dispose();
+								this.handMeshVisualHandles.delete(handle);
+								handVisualByModel.delete(handModel);
+							}
+						};
+						handSpace.addEventListener("disconnected", onDisconnected);
+						this.handModelCleanups.push(() => {
+							handSpace.removeEventListener("connected", onConnected);
+							handSpace.removeEventListener("disconnected", onDisconnected);
+							onDisconnected();
+							handModel.motionController = null;
+							handModel.clear();
+							handModel.removeFromParent();
+							handSpaceByModel.delete(handModel);
+						});
 					}
 				}
 			}
 		}
-		if (options.controllers.visualizeRays) for (let i = 0; i < 2; ++i) controllers[i].add(new ControllerRayVisual());
+		if (options.controllers.visualizeRays) for (let i = 0; i < NUM_CONTROLLER_SLOTS; ++i) controllers[i].add(new ControllerRayVisual());
 		for (const controller of controllers) this.setupNativeSelectTracking(controller);
 		this.bindSelectStart(this.defaultOnSelectStart.bind(this));
 		this.bindSelectEnd(this.defaultOnSelectEnd.bind(this));
@@ -10100,6 +13110,14 @@ var Input = class {
 		}
 	}
 	/**
+	* Sets a material factory for stylized hand meshes (such as WebGPU TSL
+	* `NodeMaterial`s). Must be registered before `Input.init()` creates hand
+	* models, or before hand spaces connect.
+	*/
+	setHandMaterialFactory(factory) {
+		this.handMaterialFactory = factory;
+	}
+	/**
 	* Default action to handle the start of a selection, setting the selecting
 	* state to true.
 	*/
@@ -10131,6 +13149,11 @@ var Input = class {
 		controller.userData.connected = true;
 		controller.gamepad = event.data?.gamepad;
 		controller.inputSource = event.data;
+		const handIndex = this.getHandIndex(event.data?.handedness);
+		const hand = this.controllerHands[controller.userData.id];
+		if (event.data?.hand && handIndex !== void 0 && hand) this.setHandAlias(handIndex, hand);
+		if (event.data?.handedness !== "left" && this.leftController === controller) this.leftController = this.findConnectedController("left", controller);
+		if (event.data?.handedness !== "right" && this.rightController === controller) this.rightController = this.findConnectedController("right", controller);
 		switch (event.data?.handedness) {
 			case "left":
 				this.leftController = controller;
@@ -10140,6 +13163,7 @@ var Input = class {
 	}
 	defaultOnDisconnected(event) {
 		const controller = event.target;
+		const inputSource = event.data ?? controller.inputSource;
 		const wasSelected = controller.userData.selected === true;
 		const shouldKeepTransientPointer = this.nativeSelectControllers.delete(controller) && (wasSelected || this.releasedControllers.has(controller)) && (event.data?.targetRayMode ?? controller.inputSource?.targetRayMode) === "transient-pointer";
 		if (shouldKeepTransientPointer) {
@@ -10173,8 +13197,17 @@ var Input = class {
 		if (controller.reticle) controller.reticle.visible = false;
 		if (!shouldKeepTransientPointer) this.releasedControllers.delete(controller);
 		delete controller?.gamepad;
-		if (this.leftController === controller) this.leftController = void 0;
-		if (this.rightController === controller) this.rightController = void 0;
+		if (this.leftController === controller) this.leftController = this.findConnectedController("left", controller);
+		if (this.rightController === controller) this.rightController = this.findConnectedController("right", controller);
+		const handIndex = this.getHandIndex(inputSource?.handedness);
+		const hand = this.controllerHands[controller.userData.id];
+		if (inputSource?.hand && hand) {
+			this.clearHandAliases(hand);
+			if (handIndex !== void 0) {
+				const replacement = this.findConnectedHand(handIndex, controller);
+				if (replacement) this.setHandAlias(handIndex, replacement);
+			}
+		}
 	}
 	setupNativeSelectTracking(controller) {
 		controller.addEventListener("selectstart", this.captureNativeSelectEvent);
@@ -10334,11 +13367,15 @@ var Input = class {
 	updateDirectTouchInputs() {
 		this.directTouchInputs.length = 0;
 		for (let handIndex = 0; handIndex < 2; handIndex++) {
-			const controller = this.controllers[handIndex];
 			const hand = this.hands[handIndex];
+			if (!hand) continue;
+			const placeholderSlot = hand === this.placeholderHands[handIndex] ? handIndex : -1;
+			const physicalSlot = this.controllerHands.indexOf(hand);
+			const controllerSlot = placeholderSlot >= 0 ? placeholderSlot : physicalSlot >= 0 ? physicalSlot : handIndex;
+			const controller = this.controllers[controllerSlot];
 			const indexTip = hand?.joints?.["index-finger-tip"];
 			if (!controller || !hand?.visible || !indexTip?.visible) continue;
-			let input = this.directTouchSlots[handIndex];
+			let input = this.directTouchSlots[controllerSlot];
 			if (!input) {
 				input = {
 					controller,
@@ -10347,9 +13384,10 @@ var Input = class {
 					orientation: new THREE.Quaternion(),
 					selected: false
 				};
-				this.directTouchSlots[handIndex] = input;
+				this.directTouchSlots[controllerSlot] = input;
 			}
 			input.controller = controller;
+			input.handIndex = handIndex;
 			input.hand = hand.joints?.wrist;
 			indexTip.getWorldPosition(input.point);
 			controller.getWorldQuaternion(input.orientation);
@@ -10385,6 +13423,28 @@ var Input = class {
 		}
 		this.setupNativeSelectTracking(controller);
 		this.pinchFilter.setupController(controller, this.listeners.keys());
+	}
+	getHandIndex(handedness) {
+		switch (handedness) {
+			case "left": return 0;
+			case "right": return 1;
+			default: return;
+		}
+	}
+	setHandAlias(handIndex, hand) {
+		this.clearHandAliases(hand);
+		this.hands[handIndex] = hand;
+	}
+	clearHandAliases(hand) {
+		for (let handIndex = 0; handIndex < 2; handIndex++) if (this.hands[handIndex] === hand) this.hands[handIndex] = this.placeholderHands[handIndex];
+	}
+	findConnectedController(handedness, exclude) {
+		return this.controllers.find((controller) => controller !== exclude && controller.userData.connected === true && controller.inputSource?.handedness === handedness);
+	}
+	findConnectedHand(handIndex, exclude) {
+		const handedness = handIndex === 0 ? "left" : "right";
+		const controller = this.controllers.find((candidate) => candidate !== exclude && candidate.userData.connected === true && Boolean(candidate.inputSource?.hand) && candidate.inputSource?.handedness === handedness);
+		return controller ? this.controllerHands[controller.userData.id] : void 0;
 	}
 	enableController(controller) {
 		if (this.removingControllers.has(controller)) return;
@@ -10495,6 +13555,10 @@ var Input = class {
 		for (const controller of this.controllers) this.removeNativeSelectTracking(controller);
 		this.listeners.clear();
 		for (const controller of /* @__PURE__ */ new Set([...this.controllers, this.gazeController])) if (controller.reticle && this.ownedReticles.has(controller.reticle)) controller.reticle = void 0;
+		for (const cleanup of this.handModelCleanups.splice(0)) cleanup();
+		for (const handle of this.handMeshVisualHandles) handle.dispose();
+		this.handMeshVisualHandles.clear();
+		this.handMaterialFactory = void 0;
 		for (const reticle of this.ownedReticles) reticle.dispose();
 		this.ownedReticles.clear();
 		this.reticles.clear();
@@ -10504,6 +13568,1189 @@ var Input = class {
 		this.disconnectedTransientPointerControllers.clear();
 		this.directTouchInputs.length = 0;
 		this.directTouchSlots.length = 0;
+	}
+};
+//#endregion
+//#region src/core/User.ts
+/**
+* User is an embodied instance to manage hands, controllers, speech, and
+* avatars. It extends Script to update human-world interaction.
+*
+* In the long run, User is to manages avatars, hands, and everything of Human
+* I/O. In third-person view simulation, it should come with an low-poly avatar.
+* To support multi-user social XR planned for future iterations.
+*/
+var User = class extends Script {
+	constructor(..._args) {
+		super(..._args);
+		this.local = true;
+		this.numHands = 2;
+		this.height = 1.6;
+		this.panelDistance = 1.75;
+		this.handedness = 1;
+		this.safeSpaceRadius = .2;
+		this.objectDistance = 1.5;
+		this.objectAngle = -18 / 180 * Math.PI;
+		this.pivots = [];
+	}
+	static {
+		this.dependencies = {
+			input: Input,
+			interaction: Interaction
+		};
+	}
+	/**
+	* Initializes the User.
+	*/
+	init({ input, interaction }) {
+		this.input = input;
+		this.interaction = interaction;
+		this.controllers = input.controllers;
+	}
+	/**
+	* Sets the user's height on the first frame.
+	* @param camera -
+	*/
+	setHeight(camera) {
+		this.height = camera.position.y;
+	}
+	/**
+	* Adds pivots at the starting tip of user's hand / controller / mouse rays.
+	*/
+	enablePivots() {
+		this.input.enablePivots();
+	}
+	/**
+	* Gets the pivot object for a given controller id.
+	* @param id - The controller id.
+	* @returns The pivot object.
+	*/
+	getPivot(id) {
+		return this.controllers[id].getObjectByName("pivot");
+	}
+	/**
+	* Gets the world position of the pivot for a given controller id.
+	* @param id - The controller id.
+	* @returns The world position of the pivot.
+	*/
+	getPivotPosition(id) {
+		return this.getPivot(id)?.getWorldPosition(new THREE.Vector3());
+	}
+	getRay(controllerId, target = new THREE.Ray()) {
+		const ray = this.interaction.getSourceSnapshot(this.controllers[controllerId])?.ray;
+		return ray ? target.copy(ray) : target;
+	}
+	getRayIntersection(controllerId) {
+		const controller = this.controllers[controllerId];
+		const resolved = this.interaction.getResolvedRay(controller);
+		return resolved ? this.interaction.getIntersectionAt(resolved.surface, controller) : null;
+	}
+	/**
+	* Checks if any controller is pointing at the given object or its children.
+	* @param obj - The object to check against.
+	* @returns True if a controller is pointing at the object.
+	*/
+	isPointingAt(obj) {
+		return this.interaction.isPointingAt(obj);
+	}
+	/**
+	* Checks if any controller is selecting the given object or its children.
+	* @param obj - The object to check against.
+	* @returns True if a controller is selecting the object.
+	*/
+	isSelectingAt(obj) {
+		return this.interaction.isSelectingAt(obj);
+	}
+	isManipulating(obj) {
+		return this.interaction.isManipulating(obj);
+	}
+	/**
+	* Gets the intersection point on a specific object.
+	* @param obj - The object to check for intersection.
+	* @param id - The controller ID, or -1 for any controller.
+	* @returns The intersection details, or null if no intersection.
+	*/
+	getIntersectionAt(obj, id = -1) {
+		return this.interaction.getIntersectionAt(obj, id < 0 ? void 0 : this.controllers[id]);
+	}
+	/**
+	* Gets the world position of a controller.
+	* @param id - The controller id.
+	* @param target - The target vector to
+	* store the result.
+	* @returns The world position of the controller.
+	*/
+	getControllerPosition(id, target = new THREE.Vector3()) {
+		this.controllers[id].getWorldPosition(target);
+		return target;
+	}
+	/**
+	* Calculates the distance between a controller and an object.
+	* @param id - The controller id.
+	* @param object - The object to measure the distance to.
+	* @returns The distance between the controller and the object.
+	*/
+	getControllerObjectDistance(id, object) {
+		const controllerPos = this.getControllerPosition(id);
+		const objPos = new THREE.Vector3();
+		object.getWorldPosition(objPos);
+		return controllerPos.distanceTo(objPos);
+	}
+	/**
+	* Checks if either controller is selecting.
+	* @param id - The controller id. If -1, check both controllers.
+	* @returns True if selecting, false otherwise.
+	*/
+	isSelecting(id = -1) {
+		if (id == -1) return this.input.controllers.some((controller) => {
+			return controller.userData.selected;
+		});
+		return this.input.controllers[id].userData.selected;
+	}
+	/**
+	* Checks if either controller is squeezing.
+	* @param id - The controller id. If -1, check both controllers.
+	* @returns True if squeezing, false otherwise.
+	*/
+	isSqueezing(id = -1) {
+		if (id == -1) return this.input.controllers.some((controller) => {
+			return controller.userData.squeezing;
+		});
+		return this.input.controllers[id].userData.squeezing;
+	}
+};
+//#endregion
+//#region src/input/gestures/GestureRecognition.ts
+var GestureRecognition = class extends Script {
+	constructor(..._args) {
+		super(..._args);
+		this.activeGestures = {
+			left: /* @__PURE__ */ new Map(),
+			right: /* @__PURE__ */ new Map()
+		};
+		this.latestScores = {
+			left: null,
+			right: null
+		};
+		this.pendingRecognition = {
+			left: false,
+			right: false
+		};
+		this.lastEvaluation = 0;
+	}
+	static {
+		this.dependencies = {
+			user: User,
+			options: GestureRecognitionOptions
+		};
+	}
+	async init({ options, user }) {
+		this.options = options;
+		await this.options.poseEstimator.init?.({ user });
+		await this.options.gestureRecognizer.init?.();
+		if (!this.options.enabled) console.info("GestureRecognition initialized but disabled. Call options.enableGestures() to activate.");
+	}
+	update() {
+		if (!this.options.enabled) return;
+		const now = performance.now();
+		const interval = this.options.updateIntervalMs;
+		if (interval > 0 && now - this.lastEvaluation < interval) return;
+		this.lastEvaluation = now;
+		this.evaluateHand(0);
+		this.evaluateHand(1);
+	}
+	evaluateHand(handedness) {
+		const handLabel = HAND_INDEX_TO_LABEL[handedness];
+		if (!handLabel) return;
+		const activeMap = this.activeGestures[handLabel];
+		const context = this.options.poseEstimator.getHandContext(handedness);
+		if (!context) {
+			for (const [name] of activeMap.entries()) this.emitGesture("gestureend", {
+				name,
+				hand: handLabel,
+				confidence: 0
+			});
+			activeMap.clear();
+			return;
+		}
+		this.recognizeHand(context);
+		const scores = this.latestScores[handLabel];
+		if (!scores) return;
+		this.emitFromScores(handLabel, scores);
+	}
+	recognizeHand(context) {
+		const handLabel = context.handLabel;
+		if (this.pendingRecognition[handLabel]) return;
+		const result = this.options.gestureRecognizer.recognize(context);
+		if (result instanceof Promise) {
+			this.pendingRecognition[handLabel] = true;
+			result.then((scores) => {
+				this.latestScores[handLabel] = scores;
+			}).catch((error) => {
+				console.error("GestureRecognition recognizer failed:", error);
+			}).finally(() => {
+				this.pendingRecognition[handLabel] = false;
+			});
+			return;
+		}
+		this.latestScores[handLabel] = result;
+	}
+	emitFromScores(handLabel, scores) {
+		const activeMap = this.activeGestures[handLabel];
+		const processed = /* @__PURE__ */ new Set();
+		for (const [name, config] of Object.entries(this.options.gestures)) {
+			const gestureName = name;
+			if (!config?.enabled) continue;
+			const result = scores[gestureName];
+			const isActive = result && result.confidence >= this.options.minimumConfidence;
+			processed.add(gestureName);
+			const previousState = activeMap.get(gestureName);
+			if (isActive) {
+				const detail = {
+					name: gestureName,
+					hand: handLabel,
+					confidence: THREE.MathUtils.clamp(result.confidence, 0, 1),
+					data: result.data
+				};
+				if (!previousState) {
+					activeMap.set(gestureName, {
+						confidence: detail.confidence,
+						data: detail.data
+					});
+					this.emitGesture("gesturestart", detail);
+				} else {
+					previousState.confidence = detail.confidence;
+					previousState.data = detail.data;
+					this.emitGesture("gestureupdate", detail);
+				}
+			} else if (previousState) {
+				activeMap.delete(gestureName);
+				this.emitGesture("gestureend", {
+					name: gestureName,
+					hand: handLabel,
+					confidence: 0
+				});
+			}
+		}
+		for (const name of Array.from(activeMap.keys())) if (!processed.has(name)) {
+			activeMap.delete(name);
+			this.emitGesture("gestureend", {
+				name,
+				hand: handLabel,
+				confidence: 0
+			});
+		}
+	}
+	emitGesture(type, detail) {
+		const event = {
+			type,
+			detail,
+			target: this
+		};
+		this.dispatchEvent(event);
+	}
+	dispose() {
+		this.options.poseEstimator.dispose?.();
+		this.options.gestureRecognizer.dispose?.();
+	}
+};
+//#endregion
+//#region src/ui/UITheme.ts
+const COLOR_PROPERTIES = [
+	"surface",
+	"raisedSurface",
+	"primary",
+	"primaryText",
+	"text",
+	"secondaryText",
+	"outline",
+	"disabledSurface",
+	"disabledText"
+];
+const OPTIONAL_COLOR_PROPERTIES = ["sliderTrack"];
+const COLOR_PROPERTY_SET = /* @__PURE__ */ new Set([...COLOR_PROPERTIES, ...OPTIONAL_COLOR_PROPERTIES]);
+const THEME_PROPERTIES = /* @__PURE__ */ new Set([
+	"colors",
+	"borderRadius",
+	"styles"
+]);
+const UI_THEME_STYLE_ROLES = /* @__PURE__ */ new Set([
+	"surface",
+	"panel",
+	"text",
+	"button",
+	"slider",
+	"toggle",
+	"progress",
+	"dropdown",
+	"dropdownOption",
+	"scroll",
+	"input",
+	"image",
+	"icon"
+]);
+const grayGlassTheme = createThemeSnapshot({
+	colors: {
+		surface: "rgba(25, 25, 25, 0.88)",
+		raisedSurface: "rgba(225, 226, 232, 0.04)",
+		primary: "#e1e2e8",
+		primaryText: "#111318",
+		text: "#e1e2e8",
+		secondaryText: "#c4c6cc",
+		outline: "rgba(255, 255, 255, 0.14)",
+		disabledSurface: "rgba(255, 255, 255, 0.05)",
+		disabledText: "#8e9099"
+	},
+	borderRadius: 36,
+	styles: {
+		surface: {
+			backgroundColor: "rgba(25, 25, 25, 0.88)",
+			borderWidth: 0,
+			borderRadius: 36,
+			padding: 24,
+			gap: 36
+		},
+		button: {
+			height: 56,
+			flexDirection: "row",
+			justifyContent: "center",
+			alignItems: "center",
+			gap: 8,
+			paddingLeft: 16,
+			paddingRight: 16,
+			backgroundColor: "#e1e2e8",
+			color: "#3f4753",
+			borderWidth: 0,
+			borderRadius: 36,
+			fontSize: 16,
+			":hover": { backgroundColor: "#f0f1f5" },
+			":active": { backgroundColor: "#d0d2da" },
+			":disabled": {
+				backgroundColor: "rgba(255, 255, 255, 0.05)",
+				color: "#8e9099"
+			}
+		},
+		text: {
+			color: "#e1e2e8",
+			fontSize: 16
+		}
+	}
+});
+const colorfulTheme = createThemeSnapshot({
+	colors: {
+		surface: "rgba(10, 17, 31, 0.96)",
+		raisedSurface: "rgba(22, 35, 58, 0.96)",
+		primary: "#22d3ee",
+		primaryText: "#111827",
+		text: "#f8fafc",
+		secondaryText: "#cbd5e1",
+		outline: "#8ff0df",
+		sliderTrack: "#4f8f89",
+		disabledSurface: "rgba(71, 85, 105, 0.45)",
+		disabledText: "#94a3b8"
+	},
+	borderRadius: 32,
+	styles: {
+		surface: {
+			backgroundColor: "rgba(10, 17, 31, 0.96)",
+			borderColor: "#8ff0df",
+			borderWidth: 3,
+			borderRadius: 32,
+			padding: 24,
+			gap: 16
+		},
+		button: {
+			height: 46,
+			flexDirection: "row",
+			justifyContent: "center",
+			alignItems: "center",
+			gap: 10,
+			paddingLeft: 20,
+			paddingRight: 20,
+			backgroundColor: "#233653",
+			color: "#f8fafc",
+			borderColor: "#8ff0df",
+			borderWidth: 2,
+			borderRadius: 22,
+			":hover": { backgroundColor: "#315274" },
+			":active": { backgroundColor: "#7c3aed" },
+			":disabled": {
+				backgroundColor: "rgba(71, 85, 105, 0.45)",
+				color: "#94a3b8"
+			}
+		},
+		text: { color: "#f8fafc" }
+	}
+});
+const glimmerTheme = createGlimmerTheme({
+	surface: "rgba(5, 5, 5, 0.65)",
+	raisedSurface: "rgba(255, 255, 255, 0.08)",
+	primary: "#3b82f6",
+	secondaryText: "rgba(255, 255, 255, 0.85)",
+	outline: "rgba(255, 255, 255, 0.35)",
+	disabledSurface: "rgba(255, 255, 255, 0.04)",
+	disabledText: "rgba(255, 255, 255, 0.4)",
+	borderStops: [
+		"rgba(255, 255, 255, 0.5)",
+		"rgba(255, 255, 255, 0.25)",
+		"rgba(255, 255, 255, 0.35)"
+	],
+	buttonHover: "#2563eb",
+	buttonActive: "#1d4ed8",
+	buttonDisabledSurface: "rgba(255, 255, 255, 0.08)"
+});
+const glimmerOpaqueTheme = createGlimmerTheme({
+	surface: "rgba(15, 23, 42, 0.96)",
+	raisedSurface: "rgba(30, 41, 59, 0.96)",
+	primary: "#3b82f6",
+	secondaryText: "#cbd5e1",
+	outline: "rgba(255, 255, 255, 0.35)",
+	sliderTrack: "#64748b",
+	disabledSurface: "rgba(51, 65, 85, 0.5)",
+	disabledText: "#94a3b8",
+	borderStops: [
+		"rgba(255, 255, 255, 0.5)",
+		"rgba(255, 255, 255, 0.25)",
+		"rgba(255, 255, 255, 0.35)"
+	],
+	buttonHover: "#2563eb",
+	buttonActive: "#1d4ed8"
+});
+const glimmerAmberTheme = createGlimmerTheme({
+	surface: "rgba(25, 18, 5, 0.75)",
+	raisedSurface: "rgba(255, 193, 7, 0.12)",
+	primary: "#f59e0b",
+	secondaryText: "rgba(255, 255, 255, 0.85)",
+	outline: "rgba(251, 191, 36, 0.45)",
+	disabledSurface: "rgba(255, 255, 255, 0.04)",
+	disabledText: "rgba(255, 255, 255, 0.4)",
+	borderStops: [
+		"rgba(251, 191, 36, 0.55)",
+		"rgba(251, 191, 36, 0.25)",
+		"rgba(251, 191, 36, 0.35)"
+	],
+	buttonHover: "#d97706",
+	buttonActive: "#b45309",
+	buttonDisabledSurface: "rgba(255, 255, 255, 0.08)"
+});
+const glimmerGreenTheme = createGlimmerTheme({
+	surface: "rgba(5, 20, 10, 0.75)",
+	raisedSurface: "rgba(16, 185, 129, 0.12)",
+	primary: "#10b981",
+	secondaryText: "rgba(255, 255, 255, 0.85)",
+	outline: "rgba(52, 211, 153, 0.45)",
+	disabledSurface: "rgba(255, 255, 255, 0.04)",
+	disabledText: "rgba(255, 255, 255, 0.4)",
+	borderStops: [
+		"rgba(52, 211, 153, 0.55)",
+		"rgba(52, 211, 153, 0.25)",
+		"rgba(52, 211, 153, 0.35)"
+	],
+	buttonHover: "#059669",
+	buttonActive: "#047857",
+	buttonDisabledSurface: "rgba(255, 255, 255, 0.08)"
+});
+const HIGH_CONTRAST_THEME_COLORS = Object.freeze({
+	surface: "#173a3a",
+	raisedSurface: "#245252",
+	accent: "#7ffff0",
+	sliderTrack: "#4f8f89",
+	buttonSurface: "#006b62",
+	buttonHover: "#007b70",
+	buttonActive: "#008579",
+	text: "#ffffff",
+	secondaryText: "#d5ffff",
+	disabledSurface: "#315858",
+	disabledText: "#c2d7d7",
+	buttonOutline: "#a2fff4"
+});
+const HIGH_CONTRAST_THEME_LAYOUT = Object.freeze({
+	borderRadius: 20,
+	surfaceBorderWidth: 2,
+	surfacePadding: 24,
+	surfaceGap: 16,
+	buttonHeight: 48,
+	buttonGap: 10,
+	buttonHorizontalPadding: 20,
+	buttonBorderWidth: 2,
+	buttonBorderRadius: 16
+});
+/** High-contrast surfaces for optical see-through displays. */
+const highContrastTheme = createThemeSnapshot({
+	colors: {
+		surface: HIGH_CONTRAST_THEME_COLORS.surface,
+		raisedSurface: HIGH_CONTRAST_THEME_COLORS.raisedSurface,
+		primary: HIGH_CONTRAST_THEME_COLORS.accent,
+		primaryText: HIGH_CONTRAST_THEME_COLORS.text,
+		text: HIGH_CONTRAST_THEME_COLORS.text,
+		secondaryText: HIGH_CONTRAST_THEME_COLORS.secondaryText,
+		outline: HIGH_CONTRAST_THEME_COLORS.accent,
+		sliderTrack: HIGH_CONTRAST_THEME_COLORS.sliderTrack,
+		disabledSurface: HIGH_CONTRAST_THEME_COLORS.disabledSurface,
+		disabledText: HIGH_CONTRAST_THEME_COLORS.disabledText
+	},
+	borderRadius: HIGH_CONTRAST_THEME_LAYOUT.borderRadius,
+	styles: {
+		surface: {
+			backgroundColor: HIGH_CONTRAST_THEME_COLORS.surface,
+			borderColor: HIGH_CONTRAST_THEME_COLORS.accent,
+			borderWidth: HIGH_CONTRAST_THEME_LAYOUT.surfaceBorderWidth,
+			borderRadius: HIGH_CONTRAST_THEME_LAYOUT.borderRadius,
+			padding: HIGH_CONTRAST_THEME_LAYOUT.surfacePadding,
+			gap: HIGH_CONTRAST_THEME_LAYOUT.surfaceGap
+		},
+		button: {
+			height: HIGH_CONTRAST_THEME_LAYOUT.buttonHeight,
+			flexDirection: "row",
+			justifyContent: "center",
+			alignItems: "center",
+			gap: HIGH_CONTRAST_THEME_LAYOUT.buttonGap,
+			paddingLeft: HIGH_CONTRAST_THEME_LAYOUT.buttonHorizontalPadding,
+			paddingRight: HIGH_CONTRAST_THEME_LAYOUT.buttonHorizontalPadding,
+			backgroundColor: HIGH_CONTRAST_THEME_COLORS.buttonSurface,
+			color: HIGH_CONTRAST_THEME_COLORS.text,
+			borderColor: HIGH_CONTRAST_THEME_COLORS.buttonOutline,
+			borderWidth: HIGH_CONTRAST_THEME_LAYOUT.buttonBorderWidth,
+			borderRadius: HIGH_CONTRAST_THEME_LAYOUT.buttonBorderRadius,
+			":hover": { backgroundColor: HIGH_CONTRAST_THEME_COLORS.buttonHover },
+			":active": { backgroundColor: HIGH_CONTRAST_THEME_COLORS.buttonActive },
+			":disabled": {
+				backgroundColor: HIGH_CONTRAST_THEME_COLORS.disabledSurface,
+				color: HIGH_CONTRAST_THEME_COLORS.disabledText
+			}
+		},
+		text: { color: HIGH_CONTRAST_THEME_COLORS.text }
+	}
+});
+const uiThemePresets = Object.freeze({
+	grayGlass: grayGlassTheme,
+	colorful: colorfulTheme,
+	glimmer: glimmerTheme,
+	glimmerOpaque: glimmerOpaqueTheme,
+	glimmerAmber: glimmerAmberTheme,
+	glimmerGreen: glimmerGreenTheme,
+	highContrast: highContrastTheme
+});
+const defaultTheme = grayGlassTheme;
+/** Creates a detached, deeply frozen theme snapshot. */
+function createThemeSnapshot(value) {
+	validateRecord(value, "UI theme");
+	validateThemeProperties(value);
+	const colors = cloneColors(value.colors, false);
+	const borderRadius = validateBorderRadius(value.borderRadius);
+	const styles = value.styles === void 0 ? void 0 : cloneThemeStyles(value.styles);
+	return deepFreeze({
+		colors,
+		borderRadius,
+		...styles ? { styles } : void 0
+	});
+}
+/** Applies a partial update and returns one new immutable snapshot. */
+function updateThemeSnapshot(theme, update) {
+	validateRecord(update, "UI theme update");
+	validateThemeProperties(update);
+	return createThemeSnapshot({
+		colors: update.colors === void 0 ? theme.colors : {
+			...theme.colors,
+			...cloneColors(update.colors, true)
+		},
+		borderRadius: update.borderRadius === void 0 ? theme.borderRadius : update.borderRadius,
+		styles: update.styles === void 0 ? theme.styles : update.styles
+	});
+}
+function createGlimmerTheme(options) {
+	return createThemeSnapshot({
+		colors: {
+			surface: options.surface,
+			raisedSurface: options.raisedSurface,
+			primary: options.primary,
+			primaryText: "#ffffff",
+			text: "#ffffff",
+			secondaryText: options.secondaryText,
+			outline: options.outline,
+			...options.sliderTrack === void 0 ? {} : { sliderTrack: options.sliderTrack },
+			disabledSurface: options.disabledSurface,
+			disabledText: options.disabledText
+		},
+		borderRadius: 32,
+		styles: {
+			surface: {
+				backgroundColor: options.surface,
+				borderColor: {
+					gradientType: "linear",
+					rotation: 90,
+					stops: [
+						{
+							position: 0,
+							color: options.borderStops[0]
+						},
+						{
+							position: .5,
+							color: options.borderStops[1]
+						},
+						{
+							position: 1,
+							color: options.borderStops[2]
+						}
+					]
+				},
+				borderWidth: 2,
+				borderRadius: 32,
+				padding: 22,
+				gap: 12,
+				innerShadowColor: "rgba(150, 150, 150, 0.05)",
+				innerShadowBlur: 32
+			},
+			button: {
+				height: 44,
+				flexDirection: "row",
+				alignItems: "center",
+				justifyContent: "center",
+				gap: 8,
+				paddingLeft: 16,
+				paddingRight: 16,
+				backgroundColor: options.primary,
+				color: "#ffffff",
+				borderWidth: 0,
+				borderRadius: 16,
+				":hover": { backgroundColor: options.buttonHover },
+				":active": { backgroundColor: options.buttonActive },
+				":disabled": {
+					backgroundColor: options.buttonDisabledSurface ?? options.disabledSurface,
+					color: options.disabledText
+				}
+			},
+			text: { color: "#ffffff" }
+		}
+	});
+}
+function cloneColors(value, partial) {
+	validateRecord(value, "UI theme colors");
+	const colors = value;
+	for (const [property, color] of Object.entries(colors)) if (!COLOR_PROPERTY_SET.has(property) || typeof color !== "string") throw new Error(`Invalid UI theme color "${property}".`);
+	if (!partial) {
+		for (const property of COLOR_PROPERTIES) if (typeof colors[property] !== "string") throw new Error(`Invalid UI theme color "${property}".`);
+	}
+	return { ...colors };
+}
+function cloneThemeStyles(value) {
+	validateRecord(value, "UI theme styles");
+	const styles = {};
+	for (const [kind, style] of Object.entries(value)) {
+		if (!UI_THEME_STYLE_ROLES.has(kind)) throw new Error(`Invalid UI theme style kind "${kind}".`);
+		styles[kind] = cloneUIStyle(style);
+	}
+	return styles;
+}
+function validateThemeProperties(value) {
+	for (const property of Object.keys(value)) if (!THEME_PROPERTIES.has(property)) throw new Error(`Invalid UI theme property "${property}".`);
+}
+function validateBorderRadius(value) {
+	if (typeof value !== "number" || !Number.isFinite(value) || value < 0) throw new Error("Invalid UI theme property \"borderRadius\".");
+	return value;
+}
+function validateRecord(value, name) {
+	if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${name} must be an object.`);
+}
+function deepFreeze(value) {
+	if (!value || typeof value !== "object" || Object.isFrozen(value)) return value;
+	for (const nested of Object.values(value)) deepFreeze(nested);
+	return Object.freeze(value);
+}
+//#endregion
+//#region src/ui/UIValidation.ts
+function createUIValidationReport(ready, issues) {
+	return {
+		ready,
+		ok: ready && issues.every((issue) => issue.severity !== "error"),
+		issues: Object.freeze([...issues])
+	};
+}
+//#endregion
+//#region src/ui/UI.ts
+let activeValidator;
+/** Lightweight global UI settings. It does not load the rendering backend. */
+var UI = class {
+	constructor() {
+		this.themeSnapshot = defaultTheme;
+		this.themeRevision = 0;
+	}
+	get theme() {
+		return this.themeSnapshot;
+	}
+	set theme(value) {
+		const snapshot = typeof value === "string" ? uiThemePresets[value] : createThemeSnapshot(value);
+		if (!snapshot) throw new Error(`Unknown UI theme preset "${value}".`);
+		this.themeSnapshot = snapshot;
+		this.themeRevision++;
+	}
+	setTheme(update) {
+		this.themeSnapshot = updateThemeSnapshot(this.themeSnapshot, update);
+		this.themeRevision++;
+	}
+	/** Validates the latest completed layout for one UI root or all UI roots. */
+	validate(root) {
+		return activeValidator?.(root) ?? createUIValidationReport(false, [{
+			code: "not-ready",
+			severity: "error",
+			element: root,
+			message: "The UI renderer has not completed a layout."
+		}]);
+	}
+	/** Internal revision used by the private renderer. */
+	get revision() {
+		return this.themeRevision;
+	}
+};
+const ui = new UI();
+/** Installs the active renderer's mounted-layout validator. */
+function setUIValidator(validator) {
+	activeValidator = validator;
+}
+//#endregion
+//#region src/ui/internal/UIRenderer.ts
+const WARNED_OVERLAY_TRANSFORMS = /* @__PURE__ */ new WeakSet();
+const IDENTITY_MATRIX$1 = new THREE.Matrix4();
+const OVERLAY_FORWARD = new THREE.Vector3();
+const STALE_UI_LOAD = /* @__PURE__ */ new Error("Stale UI backend load.");
+/** Owns all private UI rendering state for one Core lifecycle. */
+var UIRenderer = class {
+	constructor(interaction, loader = defaultLoader, reportError) {
+		this.interaction = interaction;
+		this.loader = loader;
+		this.reportError = reportError;
+		this.privateRoot = new THREE.Group();
+		this.mounts = /* @__PURE__ */ new Map();
+		this.roots = [];
+		this.connectedRoots = /* @__PURE__ */ new Set();
+		this.viewport = {
+			width: 0,
+			height: 0
+		};
+		this.backendState = { kind: "idle" };
+		this.cursorPresent = [false, false];
+		this.cursorSelecting = [false, false];
+		this.presentationState = {
+			hovered: false,
+			active: false,
+			disabled: false,
+			cursorPresent: this.cursorPresent,
+			cursorSelecting: this.cursorSelecting
+		};
+		this.presentationStateFor = (element, cursorPoints) => {
+			const state = this.presentationState;
+			state.hovered = this.interaction.isPointingAt(element);
+			state.active = this.interaction.isSelectingAt(element);
+			state.disabled = getSemanticControl(element)?.isDisabled() ?? false;
+			state.cursorPresent.fill(false);
+			state.cursorSelecting.fill(false);
+			if (cursorPoints) this.interaction.writeCursorPointsAt(element, cursorPoints[0], cursorPoints[1], state.cursorPresent, state.cursorSelecting);
+			return state;
+		};
+		this.validate = (root) => {
+			if (this.backendState.kind !== "ready") return createUIValidationReport(false, [{
+				code: "not-ready",
+				severity: "error",
+				element: root,
+				message: "The UI renderer has not completed a layout."
+			}]);
+			const records = root ? [this.mounts.get(root)].filter((record) => record?.connected === true) : [...this.mounts.values()].filter((record) => record.connected);
+			if (root && records.length === 0) return createUIValidationReport(true, [{
+				code: "not-mounted",
+				severity: "error",
+				element: root,
+				message: `${root.name} is not a mounted UI root.`
+			}]);
+			const issues = [];
+			for (const record of records) issues.push(...record.mount.validate());
+			return createUIValidationReport(true, issues);
+		};
+		this.privateRoot.name = "XR Blocks private UI";
+		this.privateRoot.userData.xrblocksPrivate = true;
+		this.interaction.setSelectionFocusHandler((target) => {
+			closeDropdownsOutside(target);
+			if (this.backendState.kind === "ready") this.backendState.backend.handlePointerTarget?.(target);
+		});
+	}
+	/** Mounts UI roots already connected when Core initializes. */
+	async initialize(scene, renderer) {
+		this.publicScene = scene;
+		this.renderer = renderer;
+		setUIValidator(this.validate);
+		scene.add(this.privateRoot);
+		if (this.collectConnectedRoots().length === 0) return;
+		let backend;
+		try {
+			backend = await this.loadBackend();
+		} catch (cause) {
+			if (cause === STALE_UI_LOAD || this.backendState.kind === "disposed") return;
+			setUIValidator(void 0);
+			this.privateRoot.removeFromParent();
+			this.publicScene = void 0;
+			this.renderer = void 0;
+			throw new Error("XR Blocks could not load the UI renderer during initialization.", { cause });
+		}
+		const currentRoots = this.collectConnectedRoots();
+		for (let order = 0; order < currentRoots.length; order++) this.mount(currentRoots[order], backend, order);
+	}
+	/** Reconciles public UI and updates current hit geometry. */
+	reconcile(deltaSeconds, camera) {
+		if (!this.publicScene || !this.renderer) return;
+		const roots = this.collectConnectedRoots();
+		this.connectedRoots.clear();
+		for (const root of roots) this.connectedRoots.add(root);
+		for (const root of this.mounts.keys()) if (!this.connectedRoots.has(root)) this.disconnect(root);
+		for (let order = 0; order < roots.length; order++) {
+			const root = roots[order];
+			const record = this.mounts.get(root);
+			if (record && !record.connected) record.connected = true;
+			if (record && record.order !== order) record.order = order;
+		}
+		if (roots.length === 0) return;
+		if (this.backendState.kind === "idle") {
+			const loadingRoots = [...roots];
+			this.loadBackend().catch((error) => {
+				if (error === STALE_UI_LOAD || this.backendState.kind === "disposed") return;
+				if (this.reportError) for (const root of loadingRoots) this.reportError(error, root);
+				else console.error("XR Blocks UI backend failed to load.", error);
+			});
+			return;
+		}
+		if (this.backendState.kind !== "ready") return;
+		const backend = this.backendState.backend;
+		for (let order = 0; order < roots.length; order++) {
+			const root = roots[order];
+			if (!this.mounts.has(root)) this.mount(root, backend, order);
+		}
+		this.reconcileMounts(deltaSeconds, camera);
+	}
+	/** Presents Interaction state resolved from the current hit geometry. */
+	present() {
+		for (const record of this.mounts.values()) {
+			if (!record.connected) continue;
+			record.mount.present(this.presentationStateFor);
+		}
+	}
+	/** Cancels hit mappings and releases one disconnected public root. */
+	release(root) {
+		this.unmount(root);
+	}
+	dispose() {
+		this.interaction.setSelectionFocusHandler();
+		const backendState = this.backendState;
+		this.backendState = { kind: "disposed" };
+		for (const root of [...this.mounts.keys()]) this.unmount(root);
+		if (backendState.kind === "ready") backendState.backend.dispose();
+		this.roots.length = 0;
+		this.connectedRoots.clear();
+		this.viewport.width = 0;
+		this.viewport.height = 0;
+		setUIValidator(void 0);
+		this.privateRoot.removeFromParent();
+		this.publicScene = void 0;
+		this.renderer = void 0;
+	}
+	async loadBackend() {
+		const state = this.backendState;
+		if (state.kind === "ready") return state.backend;
+		if (state.kind === "loading") return state.promise;
+		if (state.kind === "failed") throw state.error;
+		if (state.kind === "disposed") throw STALE_UI_LOAD;
+		const promise = Promise.resolve().then(() => this.createBackend());
+		this.backendState = {
+			kind: "loading",
+			promise
+		};
+		return promise;
+	}
+	async createBackend() {
+		try {
+			const backend = (await this.loader()).createUIBackend();
+			if (this.backendState.kind !== "loading" || !this.renderer) {
+				backend.dispose();
+				throw STALE_UI_LOAD;
+			}
+			try {
+				if (this.renderer instanceof THREE.WebGLRenderer || isWebGPURenderer(this.renderer)) backend.configureRenderer?.(this.renderer);
+			} catch (error) {
+				backend.dispose();
+				throw error;
+			}
+			this.backendState = {
+				kind: "ready",
+				backend
+			};
+			return backend;
+		} catch (error) {
+			if (error !== STALE_UI_LOAD && this.backendState.kind === "loading") this.backendState = {
+				kind: "failed",
+				error
+			};
+			throw error;
+		}
+	}
+	mount(root, backend, order) {
+		const mount = backend.createMount(root);
+		this.privateRoot.add(mount.object);
+		this.mounts.set(root, {
+			root,
+			mount,
+			unregisterHits: [],
+			visible: effectiveVisible(root),
+			connected: true,
+			order
+		});
+	}
+	disconnect(root) {
+		const record = this.mounts.get(root);
+		if (!record || !record.connected) return;
+		record.connected = false;
+		record.mount.object.visible = false;
+		record.mount.setActive?.(false);
+		this.interaction.cancelObject(root, "removed");
+		for (const unregister of record.unregisterHits) unregister();
+		record.unregisterHits = [];
+	}
+	unmount(root) {
+		const record = this.mounts.get(root);
+		if (!record) return;
+		for (const unregister of record.unregisterHits) unregister();
+		record.mount.object.removeFromParent();
+		record.mount.dispose();
+		this.mounts.delete(root);
+	}
+	reconcileMounts(deltaSeconds, camera) {
+		this.viewport.width = window.innerWidth;
+		this.viewport.height = window.innerHeight;
+		for (const record of this.mounts.values()) record.mount.prepareCommit?.();
+		for (const record of this.mounts.values()) {
+			if (!record.connected) continue;
+			const visible = effectiveVisible(record.root);
+			if (record.visible && !visible) this.interaction.cancelObject(record.root, "hidden");
+			record.visible = visible;
+			record.mount.object.visible = visible;
+			record.mount.setActive?.(visible);
+			syncRootTransform(record.root, record.mount.object, camera);
+			const mappings = record.mount.commit(ui.theme, this.viewport, record.order);
+			if (mappings) {
+				for (const unregister of record.unregisterHits) unregister();
+				record.unregisterHits.length = 0;
+				const overlay = getUIElementKind(record.root) === "overlay";
+				for (const mapping of mappings) record.unregisterHits.push(this.registerHit(mapping, overlay));
+			}
+			record.mount.update(deltaSeconds);
+			updatePanelBackfaceVisibility(record.mount.object, camera);
+		}
+	}
+	registerHit(mapping, overlay) {
+		mapping.physical.userData.xrblocksHitOrder = mapping.physical.renderOrder;
+		mapping.physical.userData.xrblocksOverlay = overlay;
+		return this.interaction.registerHitSurface(mapping.physical, mapping.logical, mapping.options);
+	}
+	collectConnectedRoots() {
+		collectUIRoots(this.roots);
+		const scene = this.publicScene;
+		if (!scene) {
+			this.roots.length = 0;
+			return this.roots;
+		}
+		let connectedCount = 0;
+		for (const root of this.roots) if (isDescendantOf$1(root, scene)) this.roots[connectedCount++] = root;
+		this.roots.length = connectedCount;
+		return this.roots;
+	}
+};
+function effectiveVisible(object) {
+	let current = object;
+	while (current) {
+		if (!current.visible) return false;
+		current = current.parent;
+	}
+	return true;
+}
+function isDescendantOf$1(object, ancestor) {
+	let current = object;
+	while (current) {
+		if (current === ancestor) return true;
+		current = current.parent;
+	}
+	return false;
+}
+function syncRootTransform(root, renderRoot, camera) {
+	if (getUIElementKind(root) === "overlay") {
+		root.updateWorldMatrix(true, false);
+		if (!root.matrixWorld.equals(IDENTITY_MATRIX$1)) {
+			if (!WARNED_OVERLAY_TRANSFORMS.has(root)) {
+				WARNED_OVERLAY_TRANSFORMS.add(root);
+				console.warn("UIOverlay ignores Object3D transforms.");
+			}
+		}
+		if (camera) {
+			camera.getWorldPosition(renderRoot.position);
+			camera.getWorldQuaternion(renderRoot.quaternion);
+			renderRoot.position.add(OVERLAY_FORWARD.set(0, 0, -1).applyQuaternion(renderRoot.quaternion));
+		}
+		renderRoot.scale.setScalar(.001);
+		return;
+	}
+	root.updateWorldMatrix(true, false);
+	renderRoot.matrix.copy(root.matrixWorld);
+	renderRoot.matrixAutoUpdate = false;
+	renderRoot.matrixWorldNeedsUpdate = true;
+}
+async function defaultLoader() {
+	await ensureWebGPUUIMaterials();
+	return import("./UIKitBackend.js");
+}
+//#endregion
+//#region src/lighting/Lighting.ts
+const DEBUGGING = false;
+/**
+* Lighting provides XR lighting capabilities within the XR Blocks framework.
+* It uses webXR to propvide estimated lighting that matches the environment
+* and supports casting shadows from the estimated light.
+*/
+var Lighting = class Lighting {
+	/**
+	* Lighting is a lightweight manager based on three.js to simply prototyping
+	* with Lighting features within the XR Blocks framework.
+	*/
+	constructor() {
+		this.dirLight = new THREE.DirectionalLight();
+		this.ambientProbe = new THREE.LightProbe();
+		this.ambientLight = new THREE.Vector3();
+		this.shadowOpacity = 0;
+		this.lightGroup = new THREE.Group();
+		this.simulatorRunning = false;
+		if (Lighting.instance) return Lighting.instance;
+		Lighting.instance = this;
+	}
+	/**
+	* Initializes the lighting module with the given options. Sets up lights and
+	* shadows and adds necessary components to the scene.
+	* @param lightingOptions - Lighting options.
+	* @param renderer - Main renderer.
+	* @param scene - Main scene.
+	* @param depth - Depth manager.
+	*/
+	init(lightingOptions, renderer, scene, depth) {
+		this.options = lightingOptions;
+		this.depth = depth;
+		if (this.options.enabled) {
+			this.xrLight = new XREstimatedLight(renderer, false);
+			if (this.options.castDirectionalLightShadow && renderer.shadowMap) {
+				renderer.shadowMap.enabled = true;
+				renderer.shadowMap.type = THREE.PCFShadowMap;
+			}
+			if (this.options.castDirectionalLightShadow) {
+				const dirLight = this.dirLight;
+				dirLight.castShadow = true;
+				dirLight.shadow.mapSize.width = 2048;
+				dirLight.shadow.mapSize.height = 2048;
+				dirLight.shadow.camera.near = .3;
+				dirLight.shadow.camera.far = 50;
+				const cameraFrustrumRadius = 4;
+				dirLight.shadow.camera.left = -4;
+				dirLight.shadow.camera.right = cameraFrustrumRadius;
+				dirLight.shadow.camera.top = cameraFrustrumRadius;
+				dirLight.shadow.camera.bottom = -4;
+				dirLight.shadow.blurSamples = 25;
+				dirLight.shadow.radius = 5;
+				dirLight.shadow.bias = 0;
+				this.lightGroup.add(dirLight.target);
+				if (this.options.debugging || DEBUGGING) scene.add(new THREE.CameraHelper(dirLight.shadow.camera));
+			}
+			if (this.options.useAmbientSH) this.lightGroup.add(this.ambientProbe);
+			if (this.options.useDirectionalLight) this.lightGroup.add(this.dirLight);
+			scene.add(this.lightGroup);
+			this.xrLight.addEventListener("estimationend", () => {
+				scene.remove(this.xrLight);
+			});
+		}
+	}
+	/**
+	* Updates the lighting and shadow setup used to render. Called every frame
+	* in the render loop.
+	*/
+	update() {
+		if (this.options.enabled) {
+			this.dirLight.position.copy(this.xrLight.directionalLight.position).multiplyScalar(20);
+			this.dirLight.target.position.setScalar(0);
+			this.dirLight.color = this.xrLight.directionalLight.color;
+			this.dirLight.intensity = this.xrLight.directionalLight.intensity;
+			this.ambientProbe.sh.copy(this.xrLight.lightProbe.sh);
+			this.ambientProbe.intensity = this.xrLight.lightProbe.intensity;
+			this.ambientLight.copy(this.xrLight.lightProbe.sh.coefficients[0]);
+			if (this.simulatorRunning) {
+				this.dirLight.position.set(-10, 10, -2);
+				this.dirLight.target.position.set(0, 0, -.5);
+				this.dirLight.color.setHex(16777215);
+				this.dirLight.intensity = 3.8;
+				this.ambientProbe.sh.fromArray([
+					.22636516392230988,
+					.2994415760040283,
+					.2827182114124298,
+					.03430574759840965,
+					.029604531824588776,
+					-.002050594426691532,
+					.016114741563796997,
+					.004344218410551548,
+					.07621686905622482,
+					.024204734712839127,
+					-.02397896535694599,
+					-.07645703107118607,
+					.15790101885795593,
+					.16706973314285278,
+					.18418270349502563,
+					-.13088643550872803,
+					-.1461198776960373,
+					-.1411236822605133,
+					.04788218438625336,
+					.08909443765878677,
+					.10185115039348602,
+					.020251473411917686,
+					-.002100071171298623,
+					-.06455840915441513,
+					-.12393051385879517,
+					-.05158703774213791,
+					-.00532124936580658
+				]);
+				this.ambientProbe.intensity = 1;
+				this.ambientLight.copy(this.ambientProbe.sh.coefficients[0]);
+			}
+			if (this.options.castDirectionalLightShadow && this.options.useDynamicSoftShadow) {
+				const ambientLightIntensity = this.ambientLight;
+				const ambientMonoIntensity = .21 * ambientLightIntensity.x + .72 * ambientLightIntensity.y + .07 * ambientLightIntensity.z;
+				const mainLightIntensity = new THREE.Vector3(this.dirLight.color.r, this.dirLight.color.g, this.dirLight.color.b).multiplyScalar(this.dirLight.intensity);
+				const mainMonoIntensity = .21 * mainLightIntensity.x + .72 * mainLightIntensity.y + .07 * mainLightIntensity.z;
+				const ambientToMain = mainMonoIntensity > 1e-6 ? ambientMonoIntensity / mainMonoIntensity : 1;
+				this.dirLight.shadow.radius = Math.min(Math.max(1, ambientToMain * 30), 10);
+				this.shadowOpacity = Math.max(Math.min((10 - ambientToMain * 30) * .7, .7), .3);
+				this.depth?.setShadowOpacity(this.shadowOpacity);
+			}
+		}
+		if (this.options.debugging || DEBUGGING) this.debugLog();
+	}
+	/**
+	* Releases lighting resources and resets the singleton instance.
+	*/
+	dispose() {
+		this.lightGroup.removeFromParent();
+		this.lightGroup.clear();
+		if (this.xrLight) {
+			this.xrLight.removeFromParent?.();
+			this.xrLight.dispose?.();
+			this.xrLight = void 0;
+		}
+		if (Lighting.instance === this) Lighting.instance = void 0;
+	}
+	/**
+	* Logs current estimate light parameters for debugging.
+	*/
+	debugLog() {
+		console.log("Lighting.dirLight", this.dirLight);
+		console.log("Lighting.ambientProbe", this.ambientProbe);
+		console.log("Lighting.ambientLight", this.ambientLight);
 	}
 };
 //#endregion
@@ -10731,6 +14978,1305 @@ var AudioListener = class extends Script {
 	}
 };
 //#endregion
+//#region src/sound/AudioPlayer.ts
+const DEFAULT_SCHEDULE_AHEAD_TIME = 1;
+var AudioPlayer = class extends Script {
+	constructor(options = {}) {
+		super();
+		this.options = {};
+		this.audioQueue = [];
+		this.nextStartTime = 0;
+		this.volume = 1;
+		this.category = "speech";
+		this.scheduleAheadTime = DEFAULT_SCHEDULE_AHEAD_TIME;
+		this.options = {
+			sampleRate: 24e3,
+			channelCount: 1,
+			...options
+		};
+		if (options.category) this.category = options.category;
+	}
+	/**
+	* Sets the CategoryVolumes instance for this player to respect
+	* master/category volumes
+	*/
+	setCategoryVolumes(categoryVolumes) {
+		this.categoryVolumes = categoryVolumes;
+		this.updateGainNodeVolume();
+	}
+	/**
+	* Sets the specific volume for this player (0.0 to 1.0)
+	*/
+	setVolume(level) {
+		this.volume = Math.max(0, Math.min(1, level));
+		this.updateGainNodeVolume();
+	}
+	/**
+	* Updates the gain node volume based on category volumes
+	* Public so CoreSound can update it when master volume changes
+	*/
+	updateGainNodeVolume() {
+		if (this.gainNode && this.categoryVolumes) {
+			const effectiveVolume = this.categoryVolumes.getEffectiveVolume(this.category, this.volume);
+			this.gainNode.gain.value = effectiveVolume;
+		} else if (this.gainNode) this.gainNode.gain.value = this.volume;
+	}
+	async initializeAudioContext() {
+		if (!this.audioContext) {
+			this.audioContext = new AudioContext({ sampleRate: this.options.sampleRate });
+			this.nextStartTime = this.audioContext.currentTime;
+			this.gainNode = this.audioContext.createGain();
+			this.gainNode.connect(this.audioContext.destination);
+			this.updateGainNodeVolume();
+		}
+		if (this.audioContext.state === "suspended") await this.audioContext.resume();
+	}
+	async playAudioChunk(base64AudioData) {
+		if (!base64AudioData) return;
+		await this.initializeAudioContext();
+		const arrayBuffer = this.base64ToArrayBuffer(base64AudioData);
+		const audioBuffer = this.audioContext.createBuffer(this.options.channelCount, arrayBuffer.byteLength / 2, this.options.sampleRate);
+		const channelData = audioBuffer.getChannelData(0);
+		const int16View = new Int16Array(arrayBuffer);
+		for (let i = 0; i < int16View.length; i++) channelData[i] = int16View[i] / 32768;
+		this.audioQueue.push(audioBuffer);
+		this.scheduleAudioBuffers();
+	}
+	scheduleAudioBuffers() {
+		while (this.audioQueue.length > 0 && this.nextStartTime <= this.audioContext.currentTime + this.scheduleAheadTime) {
+			const audioBuffer = this.audioQueue.shift();
+			const currentTime = this.audioContext.currentTime;
+			const startTime = Math.max(this.nextStartTime, currentTime);
+			const source = this.audioContext.createBufferSource();
+			source.buffer = audioBuffer;
+			source.connect(this.gainNode || this.audioContext.destination);
+			source.onended = () => this.scheduleAudioBuffers();
+			source.start(startTime);
+			this.nextStartTime = startTime + audioBuffer.duration;
+		}
+	}
+	clearQueue() {
+		this.audioQueue = [];
+	}
+	getIsPlaying() {
+		return this.nextStartTime > this.audioContext.currentTime;
+	}
+	getQueueLength() {
+		return this.audioQueue.length;
+	}
+	base64ToArrayBuffer(base64) {
+		const binaryString = atob(base64);
+		const bytes = new Uint8Array(binaryString.length);
+		for (let i = 0; i < binaryString.length; i++) bytes[i] = binaryString.charCodeAt(i);
+		return bytes.buffer;
+	}
+	stop() {
+		this.clearQueue();
+		if (this.audioContext) {
+			this.audioContext.close();
+			this.audioContext = void 0;
+			this.gainNode = void 0;
+			this.nextStartTime = 0;
+		}
+	}
+	static isSupported() {
+		return !!("AudioContext" in window);
+	}
+	dispose() {
+		this.stop();
+		super.dispose();
+	}
+};
+//#endregion
+//#region src/sound/BackgroundMusic.ts
+const MUSIC_LIBRARY_PATH = XR_BLOCKS_ASSETS_PATH + "musicLibrary/";
+const musicLibrary = {
+	ambient: MUSIC_LIBRARY_PATH + "AmbientLoop.opus",
+	background: MUSIC_LIBRARY_PATH + "BackgroundMusic4.mp3",
+	buttonHover: MUSIC_LIBRARY_PATH + "ButtonHover.opus",
+	buttonPress: MUSIC_LIBRARY_PATH + "ButtonPress.opus",
+	menuDismiss: MUSIC_LIBRARY_PATH + "MenuDismiss.opus"
+};
+var BackgroundMusic = class extends Script {
+	constructor(listener, categoryVolumes) {
+		super();
+		this.listener = listener;
+		this.categoryVolumes = categoryVolumes;
+		this.audioLoader = new THREE.AudioLoader();
+		this.currentAudio = null;
+		this.isPlaying = false;
+		this.musicLibrary = musicLibrary;
+		this.specificVolume = .5;
+		this.musicCategory = "music";
+	}
+	setVolume(level) {
+		this.specificVolume = THREE.MathUtils.clamp(level, 0, 1);
+		if (this.currentAudio && this.isPlaying && this.categoryVolumes) {
+			const effectiveVolume = this.categoryVolumes.getEffectiveVolume(this.musicCategory, this.specificVolume);
+			this.currentAudio.setVolume(effectiveVolume);
+			console.log(`BackgroundMusic volume updated to: ${effectiveVolume} (specific: ${this.specificVolume})`);
+		}
+	}
+	playMusic(musicKey, category = "music") {
+		if (!this.categoryVolumes || !this.listener || !this.audioLoader) {
+			console.error("BackgroundMusic not properly initialized.");
+			return;
+		}
+		const soundPath = this.musicLibrary[musicKey];
+		if (!soundPath) {
+			console.error(`BackgroundMusic: Music key "${musicKey}" not found.`);
+			return;
+		}
+		this.stopMusic();
+		console.log(`BackgroundMusic: Loading sound: ${soundPath}`);
+		this.musicCategory = category;
+		const listener = this.listener;
+		this.audioLoader.load(soundPath, (buffer) => {
+			console.log(`BackgroundMusic: Successfully loaded ${soundPath}`);
+			const audio = new THREE.Audio(listener);
+			audio.setBuffer(buffer);
+			audio.setLoop(this.musicCategory === "music" || this.musicCategory === "ambient");
+			const effectiveVolume = this.categoryVolumes.getEffectiveVolume(this.musicCategory, this.specificVolume);
+			audio.setVolume(effectiveVolume);
+			console.log(`BackgroundMusic: Setting volume for "${musicKey}" to ${effectiveVolume}`);
+			audio.play();
+			this.currentAudio = audio;
+			this.isPlaying = true;
+			console.log(`BackgroundMusic: Playing "${musicKey}" in category "${this.musicCategory}"`);
+		}, (xhr) => {
+			console.log(`BackgroundMusic: Loading ${soundPath} - ${(xhr.loaded / xhr.total * 100).toFixed(0)}% loaded`);
+		}, (error) => {
+			console.error(`BackgroundMusic: Error loading sound ${soundPath}:`, error);
+			this.currentAudio = null;
+			this.isPlaying = false;
+		});
+	}
+	stopMusic() {
+		if (this.currentAudio && this.isPlaying) {
+			console.log("BackgroundMusic: Stopping current audio.");
+			this.currentAudio.stop();
+		}
+		this.currentAudio = null;
+		this.isPlaying = false;
+	}
+	destroy() {
+		console.log("BackgroundMusic Destroying...");
+		this.stopMusic();
+	}
+};
+//#endregion
+//#region src/sound/CategoryVolumes.ts
+let VolumeCategory = /* @__PURE__ */ function(VolumeCategory) {
+	VolumeCategory["music"] = "music";
+	VolumeCategory["sfx"] = "sfx";
+	VolumeCategory["speech"] = "speech";
+	VolumeCategory["ui"] = "ui";
+	return VolumeCategory;
+}({});
+var CategoryVolumes = class {
+	constructor() {
+		this.isMuted = false;
+		this.masterVolume = 1;
+		this.volumes = Object.fromEntries(Object.values(VolumeCategory).map((cat) => [cat, 1]));
+	}
+	getCategoryVolume(category) {
+		return this.volumes[category] ?? 1;
+	}
+	getEffectiveVolume(category, specificVolume = 1) {
+		if (this.isMuted) return 0;
+		const categoryVol = this.getCategoryVolume(category);
+		const clampedSpecificVolume = THREE.MathUtils.clamp(specificVolume, 0, 1);
+		return this.masterVolume * categoryVol * clampedSpecificVolume;
+	}
+};
+//#endregion
+//#region src/sound/SoundSynthesizer.ts
+/**
+* Defines common UI sound presets with their default parameters.
+* Each preset specifies frequency, duration, and waveform type.
+*/
+const SOUND_PRESETS = {
+	BEEP: {
+		frequency: 1e3,
+		duration: .07,
+		waveformType: "sine"
+	},
+	CLICK: [{
+		frequency: 1500,
+		duration: .02,
+		waveformType: "triangle",
+		delay: 0
+	}],
+	ACTIVATE: [{
+		frequency: 800,
+		duration: .05,
+		waveformType: "sine",
+		delay: 0
+	}, {
+		frequency: 1200,
+		duration: .07,
+		waveformType: "sine",
+		delay: 50
+	}],
+	DEACTIVATE: [{
+		frequency: 1200,
+		duration: .05,
+		waveformType: "sine",
+		delay: 0
+	}, {
+		frequency: 800,
+		duration: .07,
+		waveformType: "sine",
+		delay: 50
+	}]
+};
+const MIN_FADE_OUT_GAIN = 1e-5;
+var SoundSynthesizer = class extends Script {
+	constructor(..._args) {
+		super(..._args);
+		this.isInitialized = false;
+		this.debug = false;
+	}
+	/**
+	* Initializes the AudioContext.
+	*/
+	_initAudioContext() {
+		if (!this.isInitialized) {
+			this.audioContext = new AudioContext();
+			this.isInitialized = true;
+			if (this.debug) console.log("SoundSynthesizer: AudioContext initialized.");
+		}
+	}
+	/**
+	* Plays a single tone with specified parameters.
+	* @param frequency - The frequency of the tone in Hz.
+	* @param duration - The duration of the tone in seconds.
+	* @param volume - The volume of the tone (0.0 to 1.0).
+	* @param waveformType - The type of waveform ('sine', 'square', 'sawtooth',
+	*     'triangle').
+	*/
+	playTone(frequency, duration, volume, waveformType) {
+		this._initAudioContext();
+		if (!this.audioContext) {
+			console.error("SoundSynthesizer: AudioContext not available. Cannot play tone.");
+			return;
+		}
+		if (!Number.isFinite(frequency) || !Number.isFinite(duration) || !Number.isFinite(volume) || duration <= 0) return;
+		const now = Math.max(0, this.audioContext.currentTime);
+		const stopTime = now + duration;
+		const safeVolume = Math.max(0, volume);
+		const oscillator = this.audioContext.createOscillator();
+		oscillator.type = waveformType;
+		oscillator.frequency.setValueAtTime(frequency, now);
+		const gainNode = this.audioContext.createGain();
+		gainNode.gain.setValueAtTime(safeVolume, now);
+		oscillator.connect(gainNode);
+		gainNode.connect(this.audioContext.destination);
+		oscillator.start(now);
+		const fadeOutTime = Math.min(duration * .5, Math.max(.01, duration * .1));
+		const fadeOutEndTime = Math.max(now, now + (duration - fadeOutTime));
+		if (safeVolume > 0 && fadeOutEndTime > now) gainNode.gain.exponentialRampToValueAtTime(Math.min(safeVolume, MIN_FADE_OUT_GAIN), fadeOutEndTime);
+		oscillator.stop(stopTime);
+	}
+	/**
+	* Plays a predefined sound preset.
+	* @param presetName - The name of the preset (e.g., 'BEEP', 'CLICK',
+	*     'ACTIVATE', 'DEACTIVATE').
+	* @param volume - The volume for the preset (overrides default
+	*     if present, otherwise uses this).
+	*/
+	playPresetTone(presetName, volume = .5) {
+		const preset = SOUND_PRESETS[presetName];
+		if (!preset) {
+			console.warn(`SoundSynthesizer: Preset '${presetName}' not found.`);
+			return;
+		}
+		if (!Array.isArray(preset)) {
+			const tone = preset;
+			this.playTone(tone.frequency, tone.duration, volume, tone.waveformType);
+		} else preset.forEach((toneConfig) => {
+			setTimeout(() => {
+				this.playTone(toneConfig.frequency, toneConfig.duration, volume, toneConfig.waveformType);
+			}, toneConfig.delay || 0);
+		});
+	}
+};
+//#endregion
+//#region src/sound/SpatialAudio.ts
+const spatialSoundLibrary = {
+	ambient: "musicLibrary/AmbientLoop.opus",
+	buttonHover: "musicLibrary/ButtonHover.opus",
+	paintOneShot1: "musicLibrary/PaintOneShot1.opus"
+};
+let soundIdCounter = 0;
+var SpatialAudio = class extends Script {
+	constructor(listener, categoryVolumes) {
+		super();
+		this.listener = listener;
+		this.categoryVolumes = categoryVolumes;
+		this.audioLoader = new THREE.AudioLoader();
+		this.soundLibrary = spatialSoundLibrary;
+		this.activeSounds = /* @__PURE__ */ new Map();
+		this.specificVolume = 1;
+		this.category = "sfx";
+		this.defaultRefDistance = 1;
+		this.defaultRolloffFactor = 1;
+	}
+	/**
+	* Plays a sound attached to a specific 3D object.
+	* @param soundKey - Key from the soundLibrary.
+	* @param targetObject - The object the sound should emanate
+	*     from.
+	* @param options - Optional settings \{ loop: boolean, volume:
+	*     number, refDistance: number, rolloffFactor: number, onEnded: function
+	*     \}.
+	* @returns A unique ID for the playing sound instance, or null
+	*     if failed.
+	*/
+	playSoundAtObject(soundKey, targetObject, options = {}) {
+		if (!this.listener || !this.audioLoader || !targetObject) {
+			console.error("SpatialAudio not properly initialized or targetObject missing.");
+			return null;
+		}
+		const soundPath = this.soundLibrary[soundKey];
+		if (!soundPath) {
+			console.error(`SpatialAudio: Sound key "${soundKey}" not found.`);
+			return null;
+		}
+		const soundId = ++soundIdCounter;
+		const specificVolume = options.volume !== void 0 ? options.volume : this.specificVolume;
+		const loop = options.loop || false;
+		const refDistance = options.refDistance !== void 0 ? options.refDistance : this.defaultRefDistance;
+		const rolloffFactor = options.rolloffFactor !== void 0 ? options.rolloffFactor : this.defaultRolloffFactor;
+		console.log(`SpatialAudio: Loading sound "${soundKey}" (${soundPath})`);
+		this.audioLoader.load(soundPath, (buffer) => {
+			console.log(`SpatialAudio: Successfully loaded "${soundKey}"`);
+			if (!this.listener) {
+				console.error("SpatialAudio: Listener lost during load.");
+				return;
+			}
+			const audio = new THREE.PositionalAudio(this.listener);
+			audio.setBuffer(buffer);
+			audio.setLoop(loop);
+			audio.setRefDistance(refDistance);
+			audio.setRolloffFactor(rolloffFactor);
+			const effectiveVolume = this.categoryVolumes.getEffectiveVolume(this.category, specificVolume);
+			audio.setVolume(effectiveVolume);
+			targetObject.add(audio);
+			this.activeSounds.set(soundId, {
+				audio,
+				target: targetObject,
+				options
+			});
+			if (!loop) audio.onEnded = () => {
+				console.log(`SpatialAudio: Sound "${soundKey}" (ID: ${soundId}) ended.`);
+				this._cleanupSound(soundId);
+				if (options.onEnded && typeof options.onEnded === "function") options.onEnded();
+				audio.onEnded = () => {};
+			};
+			audio.play();
+			console.log(`SpatialAudio: Playing "${soundKey}" (ID: ${soundId}) at object ${targetObject.name || targetObject.uuid}, Volume: ${effectiveVolume}`);
+		}, (xhr) => {
+			console.log(`SpatialAudio: Loading "${soundKey}" - ${(xhr.loaded / xhr.total * 100).toFixed(0)}% loaded`);
+		}, (error) => {
+			console.error(`SpatialAudio: Error loading sound "${soundKey}":`, error);
+			this.activeSounds.delete(soundId);
+		});
+		return soundId;
+	}
+	/**
+	* Stops a specific sound instance by its ID.
+	* @param soundId - The ID returned by playSoundAtObject.
+	*/
+	stopSound(soundId) {
+		const soundData = this.activeSounds.get(soundId);
+		if (soundData) {
+			console.log(`SpatialAudio: Stopping sound ID: ${soundId}`);
+			if (soundData.audio.isPlaying) soundData.audio.stop();
+			this._cleanupSound(soundId);
+		} else console.warn(`SpatialAudio: Sound ID ${soundId} not found for stopping.`);
+	}
+	/**
+	* Internal method to remove sound from object and map.
+	* @param soundId - id
+	*/
+	_cleanupSound(soundId) {
+		const soundData = this.activeSounds.get(soundId);
+		if (soundData) {
+			if (soundData.audio.isPlaying) try {
+				soundData.audio.stop();
+			} catch {}
+			if (soundData.target && soundData.audio.parent === soundData.target) soundData.target.remove(soundData.audio);
+			this.activeSounds.delete(soundId);
+			console.log(`SpatialAudio: Cleaned up sound ID: ${soundId}`);
+		}
+	}
+	/**
+	* Sets the base specific volume for subsequently played spatial sounds.
+	* Does NOT affect currently playing sounds (use updateAllVolumes for that).
+	* @param level - Volume level (0.0 to 1.0).
+	*/
+	setVolume(level) {
+		this.specificVolume = THREE.MathUtils.clamp(level, 0, 1);
+		console.log(`SpatialAudio default specific volume set to: ${this.specificVolume}`);
+	}
+	/**
+	* Updates the volume of all currently playing spatial sounds managed by this
+	* instance.
+	*/
+	updateAllVolumes() {
+		if (!this.categoryVolumes) return;
+		console.log(`SpatialAudio: Updating volumes for ${this.activeSounds.size} active sounds.`);
+		this.activeSounds.forEach((soundData) => {
+			const specificVolume = soundData.options.volume !== void 0 ? soundData.options.volume : this.specificVolume;
+			const effectiveVolume = this.categoryVolumes.getEffectiveVolume(this.category, specificVolume);
+			soundData.audio.setVolume(effectiveVolume);
+		});
+	}
+	destroy() {
+		console.log("SpatialAudio Destroying...");
+		Array.from(this.activeSounds.keys()).forEach((id) => this.stopSound(id));
+		this.activeSounds.clear();
+		console.log("SpatialAudio Destroyed.");
+	}
+};
+//#endregion
+//#region src/sound/SpeechRecognizer.ts
+var SpeechRecognizer = class extends Script {
+	static {
+		this.dependencies = { soundOptions: SoundOptions };
+	}
+	constructor(soundSynthesizer) {
+		super();
+		this.soundSynthesizer = soundSynthesizer;
+		this.isListening = false;
+		this.lastTranscript = "";
+		this.lastConfidence = 0;
+		this.playActivationSounds = false;
+		this._handleStart = () => {
+			console.debug("SpeechRecognizer: Listening started.");
+			this.dispatchEvent({ type: "start" });
+			if (this.playActivationSounds) this.soundSynthesizer.playPresetTone("ACTIVATE");
+		};
+		this._handleResult = (event) => {
+			let interimTranscript = "";
+			let finalTranscript = "";
+			let currentConfidence = 0;
+			for (let i = event.resultIndex; i < event.results.length; ++i) {
+				const result = event.results[i];
+				const transcript = result[0].transcript;
+				if (result.isFinal) {
+					finalTranscript += transcript;
+					currentConfidence = result[0].confidence;
+				} else interimTranscript += transcript;
+			}
+			this.lastTranscript = finalTranscript.trim() || interimTranscript.trim();
+			this.lastConfidence = currentConfidence;
+			this.lastCommand = void 0;
+			if (finalTranscript && this.options.commands.length > 0) {
+				const upperTranscript = finalTranscript.trim().toUpperCase();
+				for (const command of this.options.commands) if (upperTranscript.includes(command.toUpperCase()) && this.lastConfidence >= this.options.commandConfidenceThreshold) {
+					this.lastCommand = command;
+					console.debug(`SpeechRecognizer Detected Command: ${this.lastCommand}`);
+					break;
+				}
+			}
+			this.dispatchEvent({
+				type: "result",
+				originalEvent: event,
+				transcript: this.lastTranscript,
+				confidence: this.lastConfidence,
+				command: this.lastCommand,
+				isFinal: !!finalTranscript
+			});
+		};
+		this._handleEnd = () => {
+			this.isListening = false;
+			this.dispatchEvent({ type: "end" });
+			if (this.options.continuous && this.error !== "aborted" && this.error !== "no-speech") {
+				console.debug("SpeechRecognizer: Restarting continuous listening...");
+				setTimeout(() => this.start(), 100);
+			} else if (this.playActivationSounds) this.soundSynthesizer.playPresetTone("DEACTIVATE");
+		};
+		this._handleError = (event) => {
+			console.error("SpeechRecognizer: Error:", event.error);
+			this.error = event.error;
+			this.isListening = false;
+			this.dispatchEvent({
+				type: "error",
+				error: event.error
+			});
+		};
+	}
+	init({ soundOptions }) {
+		this.options = soundOptions.speechRecognizer;
+		const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
+		if (!SpeechRecognitionAPI) {
+			console.warn("SpeechRecognizer: Speech Recognition API not supported in this browser.");
+			this.error = "API not supported";
+			return;
+		}
+		this.recognition = new SpeechRecognitionAPI();
+		this.recognition.lang = this.options.lang;
+		this.recognition.continuous = this.options.continuous;
+		this.recognition.interimResults = this.options.interimResults;
+		this.recognition.onstart = this._handleStart;
+		this.recognition.onresult = this._handleResult;
+		this.recognition.onend = this._handleEnd;
+		this.recognition.onerror = this._handleError;
+	}
+	onSimulatorStarted() {
+		this.playActivationSounds = this.options.playSimulatorActivationSounds;
+	}
+	start() {
+		if (!this.recognition) {
+			console.error("SpeechRecognizer: Not initialized.");
+			return;
+		}
+		if (this.isListening) {
+			console.warn("SpeechRecognizer: Already listening.");
+			return;
+		}
+		try {
+			this.lastTranscript = "";
+			this.lastCommand = void 0;
+			this.lastConfidence = 0;
+			this.error = void 0;
+			this.recognition.start();
+			this.isListening = true;
+			console.debug("SpeechRecognizer: Listening started.");
+		} catch (e) {
+			console.error("SpeechRecognizer: Error starting recognition:", e);
+			this.error = e.message || "Start failed";
+			this.isListening = false;
+			this.dispatchEvent({
+				type: "error",
+				error: this.error
+			});
+		}
+	}
+	stop() {
+		if (!this.recognition || !this.isListening) return;
+		try {
+			this.recognition.stop();
+			console.debug("SpeechRecognizer: Stop requested.");
+		} catch (e) {
+			console.error("SpeechRecognizer: Error stopping recognition:", e);
+			this.error = e.message || "Stop failed";
+			this.isListening = false;
+		}
+	}
+	getLastTranscript() {
+		return this.lastTranscript;
+	}
+	getLastCommand() {
+		return this.lastCommand;
+	}
+	getLastConfidence() {
+		return this.lastConfidence;
+	}
+	destroy() {
+		this.stop();
+		if (this.recognition) {
+			this.recognition.onstart = null;
+			this.recognition.onresult = null;
+			this.recognition.onend = null;
+			this.recognition.onerror = null;
+			this.recognition = void 0;
+		}
+	}
+};
+//#endregion
+//#region src/sound/SpeechSynthesizer.ts
+var SpeechSynthesizer = class extends Script {
+	static {
+		this.dependencies = { soundOptions: SoundOptions };
+	}
+	constructor(categoryVolumes, onStartCallback = () => {}, onEndCallback = () => {}, onErrorCallback = (_) => {}) {
+		super();
+		this.categoryVolumes = categoryVolumes;
+		this.onStartCallback = onStartCallback;
+		this.onEndCallback = onEndCallback;
+		this.onErrorCallback = onErrorCallback;
+		this.synth = typeof window !== "undefined" ? window.speechSynthesis : void 0;
+		this.voices = [];
+		this.isSpeaking = false;
+		this.debug = false;
+		this.specificVolume = 1;
+		this.speechCategory = "speech";
+		this.loadVoices = () => {
+			if (!this.synth) return;
+			this.voices = this.synth.getVoices();
+			if (this.debug) console.log("SpeechSynthesizer: Voices loaded:", this.voices.length);
+			this.selectedVoice = this.voices.find((voice) => voice.name.includes("Google") && voice.lang.startsWith("en")) || this.voices.find((voice) => voice.lang.startsWith("en"));
+			if (this.selectedVoice) {
+				if (this.debug) console.log("SpeechSynthesizer: Selected voice:", this.selectedVoice.name);
+			} else console.warn("SpeechSynthesizer: No suitable default voice found.");
+		};
+		if (!this.synth) console.warn("SpeechSynthesizer: Speech Synthesis API not supported.");
+		else {
+			this.loadVoices();
+			if (this.synth.onvoiceschanged !== void 0) this.synth.onvoiceschanged = this.loadVoices;
+		}
+		if (!this.categoryVolumes && this.synth) console.warn("SpeechSynthesizer: CategoryVolumes not found. Volume control will use specificVolume only.");
+	}
+	init({ soundOptions }) {
+		this.options = soundOptions.speechSynthesizer;
+		if (this.debug) console.log("SpeechSynthesizer initialized.");
+	}
+	setVolume(level) {
+		this.specificVolume = THREE.MathUtils.clamp(level, 0, 1);
+		console.log(`SpeechSynthesizer specific volume set to: ${this.specificVolume}`);
+	}
+	speak(text, lang = "en-US", pitch = 1, rate = 1) {
+		return new Promise((resolve, reject) => {
+			if (!this.synth) {
+				console.warn("SpeechSynthesizer: Cannot speak. API not supported.");
+				return reject(/* @__PURE__ */ new Error("Speech Synthesis API not supported."));
+			}
+			if (this.isSpeaking) {
+				if (this.options.allowInterruptions) {
+					console.warn("SpeechSynthesizer: Already speaking. Interrupting current speech.");
+					this.cancel();
+				} else {
+					const errorMsg = "Already speaking and interruptions are not allowed.";
+					console.warn(`SpeechSynthesizer: ${errorMsg}`);
+					return reject(/* @__PURE__ */ new Error(errorMsg));
+				}
+			}
+			const utterance = new SpeechSynthesisUtterance(text);
+			utterance.onstart = () => {
+				this.isSpeaking = true;
+				console.log("SpeechSynthesizer: Speaking started.");
+				if (this.onStartCallback) this.onStartCallback();
+			};
+			utterance.onend = () => {
+				this.isSpeaking = false;
+				console.log("SpeechSynthesizer: Speaking ended.");
+				if (this.onEndCallback) this.onEndCallback();
+				resolve();
+			};
+			utterance.onerror = (event) => {
+				if (this.options.allowInterruptions && (event.error === "interrupted" || event.error === "canceled")) {
+					console.warn(`SpeechSynthesizer: Speech utterance interrupted: ${event.error}`);
+					return;
+				}
+				console.error("SpeechSynthesizer: Error occurred:", event.error);
+				this.isSpeaking = false;
+				this.onErrorCallback(/* @__PURE__ */ new Error(`Speech synthesis error code ${event.error}`));
+				reject(event.error);
+			};
+			let voice = this.selectedVoice;
+			if (!voice || !voice.lang.startsWith(lang.substring(0, 2))) voice = this.voices.find((v) => v.lang === lang && v.name.includes("Google")) || this.voices.find((v) => v.lang.startsWith(lang.substring(0, 2)) && v.name.includes("Google")) || this.voices.find((v) => v.lang === lang) || this.voices.find((v) => v.lang.startsWith(lang.substring(0, 2)));
+			if (voice) {
+				utterance.voice = voice;
+				console.log(`SpeechSynthesizer: Using voice: ${voice.name} for lang ${lang}`);
+			} else {
+				utterance.lang = lang;
+				console.warn(`SpeechSynthesizer: No specific voice found for lang ${lang}. Using browser default.`);
+			}
+			utterance.pitch = THREE.MathUtils.clamp(pitch, 0, 2);
+			utterance.rate = THREE.MathUtils.clamp(rate, .1, 10);
+			let effectiveVolume = this.specificVolume;
+			if (this.categoryVolumes) effectiveVolume = this.categoryVolumes.getEffectiveVolume(this.speechCategory, this.specificVolume);
+			else effectiveVolume = THREE.MathUtils.clamp(this.specificVolume, 0, 1);
+			utterance.volume = effectiveVolume;
+			console.log(`SpeechSynthesizer: Setting utterance volume to ${effectiveVolume}`);
+			if (this.onBoundaryCallback) utterance.onboundary = (event) => this.onBoundaryCallback?.(event.charIndex);
+			this.synth.speak(utterance);
+		});
+	}
+	tts(text, lang, pitch, rate) {
+		this.speak(text, lang, pitch, rate);
+	}
+	cancel() {
+		if (this.synth && this.synth.speaking) {
+			this.synth.cancel();
+			this.isSpeaking = false;
+			console.log("SpeechSynthesizer: Speech cancelled.");
+		}
+	}
+	destroy() {
+		this.cancel();
+		if (this.synth && this.synth.onvoiceschanged !== void 0) this.synth.onvoiceschanged = null;
+		this.voices = [];
+		console.log("SpeechSynthesizer destroyed.");
+	}
+};
+//#endregion
+//#region src/sound/CoreSound.ts
+var CoreSound = class extends Script {
+	constructor(..._args) {
+		super(..._args);
+		this.type = "CoreSound";
+		this.name = "Core Sound";
+		this.categoryVolumes = new CategoryVolumes();
+		this.soundSynthesizer = new SoundSynthesizer();
+		this.listener = new THREE.AudioListener();
+	}
+	static {
+		this.dependencies = {
+			camera: THREE.Camera,
+			soundOptions: SoundOptions
+		};
+	}
+	init({ camera, soundOptions }) {
+		this.options = soundOptions;
+		this.backgroundMusic = new BackgroundMusic(this.listener, this.categoryVolumes);
+		this.spatialAudio = new SpatialAudio(this.listener, this.categoryVolumes);
+		this.audioListener = new AudioListener();
+		this.audioPlayer = new AudioPlayer({ sampleRate: 48e3 });
+		this.audioPlayer.setCategoryVolumes(this.categoryVolumes);
+		camera.add(this.listener);
+		this.add(this.backgroundMusic);
+		this.add(this.spatialAudio);
+		this.add(this.audioListener);
+		this.add(this.audioPlayer);
+		this.add(this.soundSynthesizer);
+		if (this.options.speechRecognizer.enabled) {
+			this.speechRecognizer = new SpeechRecognizer(this.soundSynthesizer);
+			this.add(this.speechRecognizer);
+		}
+		if (this.options.speechSynthesizer.enabled) {
+			this.speechSynthesizer = new SpeechSynthesizer(this.categoryVolumes);
+			this.add(this.speechSynthesizer);
+		}
+	}
+	getAudioListener() {
+		return this.listener;
+	}
+	setMasterVolume(level) {
+		this.categoryVolumes.masterVolume = THREE.MathUtils.clamp(level, 0, 1);
+		this.audioPlayer?.updateGainNodeVolume();
+	}
+	getMasterVolume() {
+		return this.categoryVolumes.isMuted ? 0 : this.categoryVolumes.masterVolume;
+	}
+	setCategoryVolume(category, level) {
+		if (category in this.categoryVolumes.volumes) this.categoryVolumes.volumes[category] = THREE.MathUtils.clamp(level, 0, 1);
+	}
+	getCategoryVolume(category) {
+		return category in this.categoryVolumes.volumes ? this.categoryVolumes.volumes[category] : 1;
+	}
+	async enableAudio(options = {}) {
+		const { streamToAI = true, accumulate = false } = options;
+		if (streamToAI && this.speechRecognizer?.isListening) {
+			console.log("Disabling SpeechRecognizer while streaming audio.");
+			this.speechRecognizer.stop();
+		}
+		this.audioListener.setAIStreaming(streamToAI);
+		await this.audioListener.startCapture({ accumulate });
+	}
+	disableAudio() {
+		this.audioListener?.stopCapture();
+	}
+	/**
+	* Starts recording audio with chunk accumulation
+	*/
+	async startRecording() {
+		await this.audioListener.startCapture({ accumulate: true });
+	}
+	/**
+	* Stops recording and returns the accumulated audio buffer
+	*/
+	stopRecording() {
+		const buffer = this.audioListener.getAccumulatedBuffer();
+		this.audioListener.stopCapture();
+		return buffer;
+	}
+	/**
+	* Gets the accumulated recording buffer without stopping
+	*/
+	getRecordedBuffer() {
+		return this.audioListener.getAccumulatedBuffer();
+	}
+	/**
+	* Clears the accumulated recording buffer
+	*/
+	clearRecordedBuffer() {
+		this.audioListener.clearAccumulatedBuffer();
+	}
+	/**
+	* Gets the sample rate being used for recording
+	*/
+	getRecordingSampleRate() {
+		return this.audioListener.audioContext?.sampleRate || 48e3;
+	}
+	setAIStreaming(enabled) {
+		this.audioListener?.setAIStreaming(enabled);
+	}
+	isAIStreamingEnabled() {
+		return this.audioListener?.aiService !== null;
+	}
+	async playAIAudio(base64AudioData) {
+		if (this.audioPlayer["options"].sampleRate !== 24e3) {
+			this.audioPlayer["options"].sampleRate = 24e3;
+			if (this.audioPlayer["audioContext"]) this.audioPlayer.stop();
+		}
+		await this.audioPlayer.playAudioChunk(base64AudioData);
+	}
+	stopAIAudio() {
+		this.audioPlayer?.clearQueue();
+	}
+	isAIAudioPlaying() {
+		return this.audioPlayer?.getIsPlaying();
+	}
+	/**
+	* Plays a raw audio buffer (Int16 PCM data) with proper sample rate
+	*/
+	async playRecordedAudio(audioBuffer, sampleRate) {
+		if (!audioBuffer) return;
+		if (sampleRate && sampleRate !== this.audioPlayer["options"].sampleRate) {
+			this.audioPlayer["options"].sampleRate = sampleRate;
+			this.audioPlayer.stop();
+		}
+		const bytes = new Uint8Array(audioBuffer);
+		let binary = "";
+		for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+		const base64Audio = btoa(binary);
+		await this.audioPlayer.playAudioChunk(base64Audio);
+	}
+	isAudioEnabled() {
+		return this.audioListener?.getIsCapturing();
+	}
+	getLatestAudioBuffer() {
+		return this.audioListener?.getLatestAudioBuffer();
+	}
+	clearLatestAudioBuffer() {
+		this.audioListener?.clearLatestAudioBuffer();
+	}
+	getEffectiveVolume(category, specificVolume = 1) {
+		return this.categoryVolumes.getEffectiveVolume(category, specificVolume);
+	}
+	muteAll() {
+		this.categoryVolumes.isMuted = true;
+	}
+	unmuteAll() {
+		this.categoryVolumes.isMuted = false;
+	}
+	destroy() {
+		this.backgroundMusic?.destroy();
+		this.spatialAudio?.destroy();
+		this.speechRecognizer?.destroy();
+		this.speechSynthesizer?.destroy();
+		this.audioListener?.dispose();
+		this.audioPlayer?.dispose();
+		this.listener?.parent?.remove(this.listener);
+	}
+};
+//#endregion
+//#region src/splats/RadixSplatObject.ts
+const splatObjectHooks = /* @__PURE__ */ new WeakMap();
+function attachSplatManager(object, manager) {
+	splatObjectHooks.get(object)?.attachManager(manager);
+}
+function detachSplatManager(object, manager) {
+	splatObjectHooks.get(object)?.detachManager(manager);
+}
+function getSplatCollectionEntry(object) {
+	const hooks = splatObjectHooks.get(object);
+	if (!hooks) throw new Error("Invalid RadixSplatObject instance.");
+	return hooks.getCollectionEntry();
+}
+function markSplatEntryLive(object, entry) {
+	splatObjectHooks.get(object)?.markEntryLive(entry);
+}
+/**
+* Computes the local axis-aligned bounding box of decoded Radix splats.
+* When `centersOnly` is `false` (default), includes each visible splat's 1-sigma
+* rotated covariance extent along X/Y/Z, matching Spark's `getBoundingBox(false)`.
+*/
+function computeRadixSplatBounds(data, radix, { centersOnly = false } = {}) {
+	const box = new THREE.Box3();
+	if (data.count <= 0) return box;
+	const found = radix.Splats.find(data);
+	if (!found) return box;
+	if (centersOnly) {
+		const center = {
+			x: 0,
+			y: 0,
+			z: 0
+		};
+		for (let i = 0; i < data.count; i++) {
+			radix.Splats.loadCenter(found.bundle, i, center);
+			if (!Number.isFinite(center.x) || !Number.isFinite(center.y) || !Number.isFinite(center.z)) continue;
+			box.min.x = Math.min(box.min.x, center.x);
+			box.min.y = Math.min(box.min.y, center.y);
+			box.min.z = Math.min(box.min.z, center.z);
+			box.max.x = Math.max(box.max.x, center.x);
+			box.max.y = Math.max(box.max.y, center.y);
+			box.max.z = Math.max(box.max.z, center.z);
+		}
+		return box;
+	}
+	const splat = radix.Splats.makeSplat();
+	const cov = {
+		xx: 0,
+		yy: 0,
+		zz: 0,
+		xy: 0,
+		xz: 0,
+		yz: 0
+	};
+	for (let i = 0; i < data.count; i++) {
+		radix.Splats.load(found.bundle, i, splat);
+		if (!(splat.opacity > 0)) continue;
+		const { x, y, z } = splat.center;
+		if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
+		radix.SplatMath.covFromScaleQuat(splat.scales, splat.quaternion, cov);
+		const ex = Math.sqrt(Math.max(0, cov.xx));
+		const ey = Math.sqrt(Math.max(0, cov.yy));
+		const ez = Math.sqrt(Math.max(0, cov.zz));
+		box.min.x = Math.min(box.min.x, x - ex);
+		box.min.y = Math.min(box.min.y, y - ey);
+		box.min.z = Math.min(box.min.z, z - ez);
+		box.max.x = Math.max(box.max.x, x + ex);
+		box.max.y = Math.max(box.max.y, y + ey);
+		box.max.z = Math.max(box.max.z, z + ez);
+	}
+	return box;
+}
+/**
+* Scene-graph representation of a `@sparkjsdev/radix` 3D Gaussian Splat model.
+*
+* Unlike `@sparkjsdev/spark`'s `SplatMesh`, Radix separates GPU splat tables
+* (`GpuArrays`) from a scene-wide `SplatRenderer` that globally sorts and draws
+* an immutable `SplatCollection` in a single draw call. `RadixSplatObject`
+* bridges that architecture to `THREE.Object3D` so transforms, `.visible`,
+* `.opacity`, scene add/remove, bounding boxes, and `dispose()` work identically
+* across XR Blocks scripts and `ModelViewer`.
+*/
+var RadixSplatObject = class extends THREE.Object3D {
+	constructor({ gpuSplats, gpuShPalette, boundingBox, radix, options = {} }) {
+		super();
+		this.liveEntries = /* @__PURE__ */ new Set();
+		this._opacity = 1;
+		this.entryDirty = true;
+		this.disposed = false;
+		this.gpuResourcesDisposed = false;
+		this.name = "RadixSplatObject";
+		this.gpuSplats = gpuSplats;
+		this.gpuShPalette = gpuShPalette;
+		this.boundingBox = boundingBox.clone();
+		this.count = gpuSplats.count;
+		this.radix = radix;
+		this.sh = options.sh;
+		this._params = options.params ? { ...options.params } : void 0;
+		const initialOpacity = options.opacity === void 0 ? 1 : Math.max(0, Math.min(1, options.opacity));
+		this._opacity = initialOpacity;
+		if (options.dynamicOpacity || initialOpacity < 1) this.ensureOpacityModifier();
+		splatObjectHooks.set(this, {
+			attachManager: (manager) => {
+				this.manager = manager;
+			},
+			detachManager: (manager) => {
+				if (this.manager === manager) this.manager = void 0;
+			},
+			getCollectionEntry: () => this.buildOrReuseCollectionEntry(),
+			markEntryLive: (entry) => {
+				if (!this.disposed) this.liveEntries.add(entry);
+			}
+		});
+	}
+	/** Whether `dispose()` has been called on this splat object. */
+	get isDisposed() {
+		return this.disposed;
+	}
+	/** Per-object Radix rendering parameter overrides. */
+	get params() {
+		return this._params;
+	}
+	set params(value) {
+		this._params = value ? { ...value } : void 0;
+		this.invalidateEntry();
+		this.manager?.notifyChanged({
+			collectionChanged: true,
+			needsSort: true
+		});
+	}
+	/** Per-object opacity multiplier in `[0, 1]`. */
+	get opacity() {
+		return this._opacity;
+	}
+	set opacity(value) {
+		const clamped = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
+		if (clamped === this._opacity) return;
+		const wasPositive = this._opacity > 0;
+		this._opacity = clamped;
+		let entryInvalidated = false;
+		if (clamped < 1 && !this.opacityUniform) {
+			this.ensureOpacityModifier();
+			this.invalidateEntry();
+			entryInvalidated = true;
+		} else if (this.opacityUniform) this.opacityUniform.value = clamped;
+		const isPositive = clamped > 0;
+		this.manager?.notifyChanged({
+			collectionChanged: entryInvalidated || wasPositive !== isPositive,
+			needsSort: wasPositive !== isPositive || isPositive
+		});
+	}
+	/**
+	* Releases GPU splat textures and unregisters from the scene's
+	* `RadixSplatManager`. If an asynchronous WebGL2 CPU sort is currently in
+	* flight for a collection referencing this object, GPU texture destruction is
+	* deferred until Radix sweeps that retired collection.
+	*/
+	dispose() {
+		if (this.disposed) return;
+		this.disposed = true;
+		this.activeEntry = void 0;
+		const manager = this.manager;
+		this.manager = void 0;
+		manager?.unregister(this);
+		if (this.liveEntries.size === 0) this.disposeGpuResources();
+	}
+	buildOrReuseCollectionEntry() {
+		if (this.disposed) throw new Error("Cannot build a SplatCollection entry from a disposed RadixSplatObject.");
+		if (!this.activeEntry || this.entryDirty) {
+			this.entryDirty = false;
+			const entryRef = {};
+			const release = () => {
+				if (entryRef.current) this.liveEntries.delete(entryRef.current);
+				if (this.disposed && this.liveEntries.size === 0) this.disposeGpuResources();
+			};
+			const entry = this.customGenerator ? this.radix.SplatCollection.object({
+				count: this.gpuSplats.count,
+				generator: this.customGenerator,
+				data: {
+					splats: this.gpuSplats,
+					shPalette: this.gpuShPalette
+				},
+				matrixWorld: () => this.matrixWorld,
+				params: this._params,
+				release
+			}) : this.radix.SplatCollection.arrays(this.gpuSplats, {
+				sh: this.sh,
+				shPalette: this.gpuShPalette,
+				matrixWorld: () => this.matrixWorld,
+				params: this._params,
+				release
+			});
+			entryRef.current = entry;
+			this.activeEntry = entry;
+		}
+		return this.activeEntry;
+	}
+	invalidateEntry() {
+		this.entryDirty = true;
+		this.activeEntry = void 0;
+	}
+	ensureOpacityModifier() {
+		if (this.opacityUniform) return;
+		const uniformNode = this.radix.TSL.uniform(this._opacity);
+		this.opacityUniform = uniformNode;
+		this.customGenerator = this.radix.SplatGenerator.forArrays(this.gpuSplats, {
+			sh: this.sh,
+			shPalette: this.gpuShPalette,
+			modifiers: [(splat) => {
+				const modified = splat.toVar();
+				modified.get("opacity").mulAssign(uniformNode);
+				return modified;
+			}]
+		});
+	}
+	disposeGpuResources() {
+		if (this.gpuResourcesDisposed) return;
+		this.gpuResourcesDisposed = true;
+		if (this.customGenerator) {
+			this.radix.SplatProjector.dispose(this.customGenerator);
+			this.customGenerator = void 0;
+		}
+		this.gpuSplats.dispose();
+		this.gpuShPalette?.dispose();
+	}
+};
+//#endregion
+//#region src/splats/RadixSplatManager.ts
+const XR_STEREO_VIEW_KEY = Symbol("xr-stereo-splat-view");
+const managerModuleLoaders = /* @__PURE__ */ new WeakMap();
+function defaultRadixLoader() {
+	return import("@sparkjsdev/radix");
+}
+function loadManagerRadixModule(manager) {
+	const load = managerModuleLoaders.get(manager);
+	return load ? load() : defaultRadixLoader();
+}
+function isMountedAndVisibleInScene(object, scene) {
+	let current = object;
+	while (current !== null) {
+		if (!current.visible) return false;
+		if (current === scene) return true;
+		current = current.parent;
+	}
+	return false;
+}
+/**
+* Manages the shared `@sparkjsdev/radix` `SplatRenderer` for a `Core` scene.
+*
+* All registered and currently visible `RadixSplatObject` instances in the
+* scene are coalesced into a single `SplatCollection` so Radix sorts and draws
+* multiple 3DGS objects together in one global pass—using WebGPU compute
+* shaders when `WebGPURenderer` runs on `WebGPUBackend`, or Radix's built-in
+* WebGL2 + Web Worker CPU-sort fallback when `WebGPURenderer` runs with
+* `forceWebGL: true` (for example on Android XR without WebXR-WebGPU flags).
+*
+* This manager is completely inert and performs zero dynamic imports until the
+* first `RadixSplatObject` is registered.
+*/
+var RadixSplatManager = class {
+	constructor(scene, getRenderer, getOptions, radixLoader = defaultRadixLoader) {
+		this.scene = scene;
+		this.getRenderer = getRenderer;
+		this.getOptions = getOptions;
+		this.objects = /* @__PURE__ */ new Set();
+		this.lastEntries = [];
+		this.collectionDirty = false;
+		this.sortDirty = false;
+		this.disposed = false;
+		this.radixLoader = radixLoader;
+		this.managerHandle = {
+			unregister: (object) => this.unregister(object),
+			notifyChanged: ({ collectionChanged = true, needsSort = false } = {}) => {
+				if (collectionChanged) this.collectionDirty = true;
+				if (needsSort) this.sortDirty = true;
+			}
+		};
+		managerModuleLoaders.set(this, async () => {
+			this.radixModule ??= await this.radixLoader();
+			return this.radixModule;
+		});
+	}
+	/** Whether `dispose()` has been called on this manager. */
+	get isDisposed() {
+		return this.disposed;
+	}
+	/** The active Radix `SplatRenderer`, once created on first splat registration. */
+	get renderer() {
+		return this.splatRenderer;
+	}
+	/**
+	* Registers a `RadixSplatObject` with the scene's shared `SplatRenderer`,
+	* lazily loading `@sparkjsdev/radix` and creating the renderer if needed.
+	*/
+	async register(object) {
+		if (this.disposed) throw new Error("RadixSplatManager has been disposed.");
+		if (object.isDisposed) throw new Error("Cannot register a disposed RadixSplatObject.");
+		await this.ensureSplatRenderer();
+		if (this.disposed) throw new Error("RadixSplatManager has been disposed.");
+		if (object.isDisposed) return;
+		if (!this.objects.has(object)) {
+			this.objects.add(object);
+			attachSplatManager(object, this.managerHandle);
+			this.collectionDirty = true;
+		}
+		this.sync();
+	}
+	/** Removes a `RadixSplatObject` from tracking and updates the active collection. */
+	unregister(object) {
+		if (!this.objects.delete(object)) return;
+		detachSplatManager(object, this.managerHandle);
+		this.collectionDirty = true;
+		this.sync();
+	}
+	/**
+	* Reconciles the shared `SplatRenderer.collection` with all registered
+	* `RadixSplatObject` instances that are currently mounted and visible in the
+	* scene. Fast no-op when no Radix splats have been registered.
+	*/
+	sync() {
+		if (this.disposed || !this.splatRenderer || !this.radixModule) return;
+		const nextPairs = [];
+		for (const object of this.objects) {
+			if (object.isDisposed) {
+				this.objects.delete(object);
+				continue;
+			}
+			if (object.opacity <= 0) continue;
+			if (!isMountedAndVisibleInScene(object, this.scene)) continue;
+			nextPairs.push({
+				object,
+				entry: getSplatCollectionEntry(object)
+			});
+		}
+		const nextEntries = nextPairs.map((pair) => pair.entry);
+		if (this.collectionDirty || nextEntries.length !== this.lastEntries.length || nextEntries.some((entry, index) => entry !== this.lastEntries[index])) {
+			this.collectionDirty = false;
+			this.lastEntries = nextEntries;
+			if (nextEntries.length === 0) {
+				this.splatRenderer.collection = this.radixModule.SplatCollection.EMPTY;
+				this.splatRenderer.visible = false;
+				if (this.splatRenderer.sortMode === "cpu") for (const view of [...this.splatRenderer.views?.values() ?? []]) view.dispose();
+			} else {
+				for (const { object, entry } of nextPairs) markSplatEntryLive(object, entry);
+				this.splatRenderer.visible = true;
+				this.splatRenderer.collection = new this.radixModule.SplatCollection(nextEntries);
+			}
+		}
+		if (this.sortDirty) {
+			this.sortDirty = false;
+			if (this.splatRenderer.sortMode === "cpu") this.splatRenderer.requestSort();
+		}
+	}
+	/** Disposes the shared `SplatRenderer` and releases all tracked splat objects. */
+	dispose() {
+		if (this.disposed) return;
+		this.disposed = true;
+		const tracked = [...this.objects];
+		this.objects.clear();
+		this.lastEntries = [];
+		if (this.splatRenderer) {
+			this.splatRenderer.removeFromParent();
+			this.splatRenderer.dispose();
+			this.splatRenderer = void 0;
+		}
+		for (const object of tracked) {
+			detachSplatManager(object, this.managerHandle);
+			object.dispose();
+		}
+	}
+	ensureSplatRenderer() {
+		if (this.splatRenderer) return Promise.resolve(this.splatRenderer);
+		if (this.initPromise) return this.initPromise;
+		const activeRenderer = this.getRenderer();
+		if (!isWebGPURenderer(activeRenderer)) return Promise.reject(/* @__PURE__ */ new Error("RadixSplatManager requires THREE.WebGPURenderer (enable via options.enableSplats() or options.enableWebGPU())."));
+		this.initPromise = this.createSplatRenderer(activeRenderer).finally(() => {
+			this.initPromise = void 0;
+		});
+		return this.initPromise;
+	}
+	async createSplatRenderer(webgpuRenderer) {
+		const radix = await loadManagerRadixModule(this);
+		if (this.disposed) throw new Error("RadixSplatManager was disposed during initialization.");
+		const options = this.getOptions();
+		if (options.sortWorkers !== void 0 && Number.isInteger(options.sortWorkers) && options.sortWorkers > 0) radix.SplatRenderer.sortWorkers = options.sortWorkers;
+		const viewParams = {};
+		if (options.maxStdDev !== void 0) viewParams.maxStdDev = options.maxStdDev;
+		if (options.minAlpha !== void 0) viewParams.minAlpha = options.minAlpha;
+		const objectParams = {};
+		if (options.minContribution !== void 0) objectParams.minContribution = options.minContribution;
+		if (options.minPixelRadius !== void 0) objectParams.minPixelRadius = options.minPixelRadius;
+		if (options.maxPixelRadius !== void 0) objectParams.maxPixelRadius = options.maxPixelRadius;
+		if (options.maxShDegree !== void 0) objectParams.maxShDegree = options.maxShDegree;
+		const splatRenderer = new radix.SplatRenderer({
+			renderer: webgpuRenderer,
+			collection: radix.SplatCollection.EMPTY,
+			method: options.method,
+			sortBits: options.sortBits,
+			params: Object.keys(viewParams).length > 0 ? viewParams : void 0,
+			objectParams: Object.keys(objectParams).length > 0 ? objectParams : void 0,
+			viewKey: (camera) => camera.isArrayCamera ? XR_STEREO_VIEW_KEY : camera
+		});
+		splatRenderer.name = "RadixSplatRenderer";
+		splatRenderer.renderOrder = options.renderOrder;
+		splatRenderer.visible = false;
+		splatRenderer.raycast = () => {};
+		splatRenderer.xb = { pointerEvents: "none" };
+		this.scene.add(splatRenderer);
+		this.splatRenderer = splatRenderer;
+		return splatRenderer;
+	}
+};
+//#endregion
 //#region src/utils/DependencyInjection.ts
 /**
 * Call init on a script or subsystem with dependency injection.
@@ -10750,6 +16296,156 @@ async function callInitWithDependencyInjection(script, registry, fallback) {
 	for (const [key, value] of Object.entries(optionalDependencies ?? {})) resolvedDependencies[key] = registry.get(value);
 	await script.init(resolvedDependencies);
 }
+//#endregion
+//#region src/utils/CreateLoadingSpinner.ts
+const BaseHTMLElement = typeof HTMLElement !== "undefined" ? HTMLElement : class {};
+var LoadingSpinner = class LoadingSpinner extends BaseHTMLElement {
+	static {
+		this.style = `
+    /* Styles for the wrapper that covers the screen */
+    .wrapper {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background-color: rgba(0, 0, 0, 0.1);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 9999;
+      transition: visibility 0s, opacity 0.2s linear;
+    }
+
+    /* The spinning circle */
+    .spinner {
+      border: 8px solid rgba(255, 255, 255, 0.3);
+      border-left-color: #ffffff;
+      border-radius: 50%;
+      width: 60px;
+      height: 60px;
+      animation: spin 1s linear infinite;
+    }
+
+    /* The animation is safely scoped inside the shadow DOM */
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }`;
+	}
+	static {
+		this.innerHTML = `
+    <style>
+      ${LoadingSpinner.style}
+    </style>
+    <div class="wrapper">
+      <div class="spinner"></div>
+    </div>
+  `;
+	}
+	connectedCallback() {
+		const shadowRoot = this.attachShadow({ mode: "open" });
+		shadowRoot.innerHTML = LoadingSpinner.innerHTML;
+	}
+};
+if (typeof HTMLElement !== "undefined" && typeof customElements !== "undefined" && !customElements.get("xb-blocks-loading-spinner")) customElements.define("xb-blocks-loading-spinner", LoadingSpinner);
+function createLoadingSpinner() {
+	if (typeof document === "undefined" || !document.body) return;
+	return document.body.appendChild(document.createElement("xb-blocks-loading-spinner"));
+}
+//#endregion
+//#region src/utils/LoadingSpinnerManager.ts
+/**
+* Manages the global THREE.DefaultLoadingManager instance for
+* XRBlocks and handles communication of loading progress to the parent iframe.
+* This module controls the visibility of a loading spinner
+* in the DOM based on loading events.
+*
+* Import the single instance
+* `loadingSpinnerManager` to use it throughout the application.
+*/
+var LoadingSpinnerManager = class {
+	constructor() {
+		this.isLoading = false;
+		this.setupCallbacks();
+	}
+	showSpinner() {
+		if (!this.spinnerElement) this.spinnerElement = createLoadingSpinner();
+	}
+	hideSpinner() {
+		if (this.spinnerElement) {
+			this.spinnerElement.remove();
+			this.spinnerElement = void 0;
+		}
+	}
+	setupCallbacks() {
+		/**
+		* Callback function for when the first loading item starts.
+		* It sends an initial 'XR_LOADING_PROGRESS' message to the parent window.
+		* Note: The spinner is now shown via a manual call to showSpinner()
+		* @param _url - The URL of the item being loaded.
+		* @param itemsLoaded - The number of items loaded so far.
+		* @param itemsTotal - The total number of items to load.
+		*/
+		THREE.DefaultLoadingManager.onStart = (_url, itemsLoaded, itemsTotal) => {
+			this.isLoading = true;
+			if (typeof window !== "undefined") window.parent?.postMessage({
+				type: "XR_LOADING_PROGRESS",
+				payload: {
+					progress: itemsLoaded / itemsTotal,
+					message: "Loading assets..."
+				}
+			}, "*");
+		};
+		/**
+		* Callback function for when a loading item progresses.
+		* It sends a 'XR_LOADING_PROGRESS' message to the parent window with
+		* updated progress.
+		* @param _url - The URL of the item currently in progress.
+		* @param itemsLoaded - The number of items loaded so far.
+		* @param itemsTotal - The total number of items to load.
+		*/
+		THREE.DefaultLoadingManager.onProgress = (_url, itemsLoaded, itemsTotal) => {
+			if (typeof window !== "undefined") window.parent?.postMessage({
+				type: "XR_LOADING_PROGRESS",
+				payload: {
+					progress: itemsLoaded / itemsTotal,
+					message: `Loading ${Math.round(itemsLoaded / itemsTotal * 100)}%`
+				}
+			}, "*");
+		};
+		/**
+		* Callback function for when all loading items are complete.
+		* It removes the loading spinner from the DOM and sends an
+		* 'XR_LOADING_COMPLETE' message to the parent window.
+		*/
+		THREE.DefaultLoadingManager.onLoad = () => {
+			this.isLoading = false;
+			this.hideSpinner();
+			if (typeof window !== "undefined") window.parent?.postMessage({ type: "XR_LOADING_COMPLETE" }, "*");
+		};
+		/**
+		* Callback function for when a loading item encounters an error.
+		* It removes the loading spinner from the DOM and sends an
+		* 'XR_LOADING_ERROR' message to the parent window.
+		* @param url - The URL of the item that failed to load.
+		*/
+		THREE.DefaultLoadingManager.onError = (url) => {
+			this.isLoading = false;
+			console.warn("XRBlocks: Error loading: " + url);
+			this.hideSpinner();
+			if (typeof window !== "undefined") window.parent?.postMessage({
+				type: "XR_LOADING_ERROR",
+				payload: {
+					url,
+					message: "Failed to load assets."
+				}
+			}, "*");
+		};
+	}
+};
+const loadingSpinnerManager = new LoadingSpinnerManager();
 //#endregion
 //#region src/utils/ObjectPlacement.ts
 /**
@@ -10961,7 +16657,18 @@ var BaseDetectorBackend$1 = class {
 * T - The type of additional data associated with the detected object.
 */
 var GeminiDetectorBackend = class extends BaseDetectorBackend$1 {
+	constructor(..._args) {
+		super(..._args);
+		this.hasWarnedUnavailable = false;
+	}
 	async isAvailable() {
+		if (!this.context.ai) {
+			if (!this.hasWarnedUnavailable) {
+				this.hasWarnedUnavailable = true;
+				console.warn("GeminiDetectorBackend is not available: AI dependency is missing. Call options.enableAI() to use the Gemini backend, or configure options.world.objects.backendConfig.activeBackend for an on-device backend.");
+			}
+			return false;
+		}
 		return !!this.context.ai.isAvailable();
 	}
 	async getSnapshot() {
@@ -10985,10 +16692,12 @@ var GeminiDetectorBackend = class extends BaseDetectorBackend$1 {
 		};
 	}
 	async detect(snapshot) {
+		const geminiOptions = this.context.aiOptions?.gemini ?? this.context.ai?.options?.gemini;
+		if (!geminiOptions) return [];
 		const { mimeType, strippedBase64 } = parseBase64DataURL(snapshot.base64);
 		const config = this.buildGeminiConfig();
-		const originalGeminiConfig = this.context.aiOptions.gemini.config;
-		this.context.aiOptions.gemini.config = config;
+		const originalGeminiConfig = geminiOptions.config;
+		geminiOptions.config = config;
 		const textPrompt = "What do you see in this image?";
 		let backendResponse = null;
 		try {
@@ -11003,7 +16712,7 @@ var GeminiDetectorBackend = class extends BaseDetectorBackend$1 {
 			console.error("Gemini detection failed", e);
 			return [];
 		} finally {
-			this.context.aiOptions.gemini.config = originalGeminiConfig;
+			geminiOptions.config = originalGeminiConfig ?? {};
 		}
 		return this.normalizeDetections(backendResponse);
 	}
@@ -11139,18 +16848,34 @@ var ObjectDetector = class extends Script {
 		this.initialized = false;
 		this.disposed = false;
 		this.detectedObjects = [];
-		this.targetDevice = "galaxyxr";
 	}
 	static {
 		this.dependencies = {
 			options: WorldOptions,
-			ai: AI,
-			aiOptions: AIOptions,
 			deviceCamera: XRDeviceCamera,
 			depth: Depth,
 			camera: THREE.Camera,
 			rendererHolder: RendererHolder
 		};
+	}
+	static {
+		this.optionalDependencies = {
+			ai: AI,
+			aiOptions: AIOptions
+		};
+	}
+	/**
+	* Target device profile used to look up RGB camera intrinsics and pose
+	* for converting detection bounding boxes into world space. Follows the
+	* device camera's `targetDevice` unless assigned here. Assign `undefined` to
+	* follow it again; unknown profile keys throw.
+	*/
+	get targetDevice() {
+		return this.targetDeviceOverride ?? this.deviceCamera?.targetDevice ?? resolveDeviceCameraTarget();
+	}
+	set targetDevice(targetDevice) {
+		if (targetDevice !== void 0) assertDeviceCameraTarget(targetDevice);
+		this.targetDeviceOverride = targetDevice;
 	}
 	/**
 	* Initializes the ObjectDetector.
@@ -11166,7 +16891,6 @@ var ObjectDetector = class extends Script {
 		this.renderer = rendererHolder.renderer;
 		this.initialized = true;
 		this.disposed = false;
-		if (this.targetDevice === "galaxyxr") this.targetDevice = detectDeviceCameraTarget();
 		if (this.options.objects.showDebugVisualizations) {
 			this._debugVisualsGroup = new THREE.Group();
 			this._debugVisualsGroup.raycast = () => {};
@@ -11406,6 +17130,29 @@ var ObjectDetector = class extends Script {
 	}
 };
 //#endregion
+//#region src/world/planes/PlaneGeometry.ts
+/**
+* Builds an XZ-plane ShapeGeometry whose front-face normal points along +Y,
+* matching WebXR `XRPlane.planeSpace` and `SimulatorPlane` conventions while
+* preserving local `(x, 0, z)` polygon coordinates.
+*/
+function createPlaneGeometryFromXZ(polygon) {
+	const shape = new THREE.Shape(polygon.map((point) => new THREE.Vector2(point.x, -point.z)));
+	const geometry = new THREE.ShapeGeometry(shape);
+	geometry.rotateX(-Math.PI / 2);
+	return geometry;
+}
+/**
+* Builds an XZ-plane ShapeGeometry from 2D `(x, z)` simulator polygon points
+* with a `+Y` front-face normal.
+*/
+function createPlaneGeometryFromVector2(polygon) {
+	const shape = new THREE.Shape(polygon.map((point) => new THREE.Vector2(point.x, -point.y)));
+	const geometry = new THREE.ShapeGeometry(shape);
+	geometry.rotateX(-Math.PI / 2);
+	return geometry;
+}
+//#endregion
 //#region src/world/planes/DetectedPlane.ts
 /**
 * Represents a single detected plane in the XR environment. It's a THREE.Mesh
@@ -11419,18 +17166,8 @@ var DetectedPlane = class extends THREE.Mesh {
 	*/
 	constructor(xrPlane, material, simulatorPlane) {
 		let geometry;
-		if (xrPlane) {
-			const planePolygon = xrPlane.polygon;
-			const vertices = [];
-			for (const point of planePolygon) vertices.push(new THREE.Vector2(point.x, point.z));
-			const shape = new THREE.Shape(vertices);
-			geometry = new THREE.ShapeGeometry(shape);
-			geometry.rotateX(Math.PI / 2);
-		} else if (simulatorPlane) {
-			const shape = new THREE.Shape(simulatorPlane.polygon);
-			geometry = new THREE.ShapeGeometry(shape);
-			geometry.rotateX(Math.PI / 2);
-		}
+		if (xrPlane) geometry = createPlaneGeometryFromXZ(xrPlane.polygon);
+		else if (simulatorPlane) geometry = createPlaneGeometryFromVector2(simulatorPlane.polygon);
 		super(geometry, material);
 		this.xrPlane = xrPlane;
 		this.simulatorPlane = simulatorPlane;
@@ -11452,27 +17189,35 @@ var DetectedPlane = class extends THREE.Mesh {
 * API. It creates, updates, and removes `Plane` mesh objects in the scene.
 */
 var PlaneDetector = class extends Script {
-	constructor(..._args) {
-		super(..._args);
-		this._detectedPlanes = /* @__PURE__ */ new Map();
-		this.usingSimulatorPlanes = false;
-	}
 	static {
 		this.dependencies = {
 			options: WorldOptions,
 			rendererHolder: RendererHolder
 		};
 	}
+	constructor() {
+		super();
+		this._detectedPlanes = /* @__PURE__ */ new Map();
+		this._lastChangedTimes = /* @__PURE__ */ new WeakMap();
+		this.usingSimulatorPlanes = false;
+		this.xb = { pointerEvents: "none" };
+	}
 	/**
 	* Initializes the PlaneDetector.
 	*/
 	init({ options, rendererHolder }) {
 		this.renderer = rendererHolder.renderer;
-		if (options.planes.showDebugVisualizations) this._debugMaterial = new THREE.MeshBasicMaterial({
-			color: 16776960,
-			wireframe: true,
-			side: THREE.DoubleSide
-		});
+		if (options.planes.showDebugVisualizations) {
+			this.xb = {
+				...this.xb,
+				pointerEvents: "auto"
+			};
+			this._debugMaterial = new THREE.MeshBasicMaterial({
+				color: 16776960,
+				wireframe: true,
+				side: THREE.DoubleSide
+			});
+		}
 	}
 	/**
 	* Processes the XRFrame to update plane information.
@@ -11487,7 +17232,8 @@ var PlaneDetector = class extends Script {
 			planesToRemove.delete(xrPlane);
 			const existingPlaneMesh = this._detectedPlanes.get(xrPlane);
 			if (existingPlaneMesh) {
-				if (xrPlane.lastChangedTime > (existingPlaneMesh.xrPlane?.lastChangedTime || 0)) this._updatePlaneMesh(frame, existingPlaneMesh, xrPlane);
+				if (xrPlane.lastChangedTime > (this._lastChangedTimes.get(existingPlaneMesh) ?? 0)) this._updatePlaneMesh(existingPlaneMesh, xrPlane);
+				this._updatePlanePose(frame, existingPlaneMesh, xrPlane);
 			} else this._addPlaneMesh(frame, xrPlane);
 		}
 		for (const xrPlane of planesToRemove) this._removePlaneMesh(xrPlane);
@@ -11498,30 +17244,30 @@ var PlaneDetector = class extends Script {
 	* @param xrPlane - The new WebXR plane object.
 	*/
 	_addPlaneMesh(frame, xrPlane) {
-		const planeMesh = new DetectedPlane(xrPlane, this._debugMaterial || new THREE.MeshBasicMaterial({ visible: false }));
+		const planeMesh = new DetectedPlane(xrPlane, this._debugMaterial || new THREE.MeshBasicMaterial({
+			visible: false,
+			side: THREE.DoubleSide
+		}));
+		this._lastChangedTimes.set(planeMesh, xrPlane.lastChangedTime);
 		this._updatePlanePose(frame, planeMesh, xrPlane);
 		this._detectedPlanes.set(xrPlane, planeMesh);
 		this.add(planeMesh);
 		return planeMesh;
 	}
 	/**
-	* Updates an existing `DetectedPlane` mesh's geometry and pose.
-	* @param frame - WebXR frame.
+	* Updates an existing `DetectedPlane` mesh's geometry.
 	* @param planeMesh - The mesh to update.
 	* @param xrPlane - The updated plane data.
 	*/
-	_updatePlaneMesh(frame, planeMesh, xrPlane) {
-		const newVertices = xrPlane.polygon.map((p) => new THREE.Vector2(p.x, p.z));
-		const newShape = new THREE.Shape(newVertices);
-		const newGeometry = new THREE.ShapeGeometry(newShape);
+	_updatePlaneMesh(planeMesh, xrPlane) {
+		const newGeometry = createPlaneGeometryFromXZ(xrPlane.polygon);
 		planeMesh.geometry.dispose();
 		planeMesh.geometry = newGeometry;
-		planeMesh.xrPlane = xrPlane;
-		this._updatePlanePose(frame, planeMesh, xrPlane);
+		this._lastChangedTimes.set(planeMesh, xrPlane.lastChangedTime);
 	}
 	/**
 	* Removes a `Plane` mesh from the scene and disposes of its resources.
-	* @param xrPlane - The WebXR plane object to remove.
+	* @param xrPlane - The WebXR or simulator plane object to remove.
 	*/
 	_removePlaneMesh(xrPlane) {
 		const planeMesh = this._detectedPlanes.get(xrPlane);
@@ -11573,15 +17319,40 @@ var PlaneDetector = class extends Script {
 		if (this._debugMaterial) this.visible = visible;
 	}
 	_addSimulatorPlaneMesh(plane) {
-		const planeMesh = new DetectedPlane(null, this._debugMaterial || new THREE.MeshBasicMaterial({ visible: false }), plane);
+		const planeMesh = new DetectedPlane(null, this._debugMaterial || new THREE.MeshBasicMaterial({
+			visible: false,
+			side: THREE.DoubleSide
+		}), plane);
+		if (plane.lastChangedTime !== void 0) this._lastChangedTimes.set(planeMesh, plane.lastChangedTime);
 		this._detectedPlanes.set(plane, planeMesh);
 		this.add(planeMesh);
 		return planeMesh;
 	}
+	_updateSimulatorPlaneMesh(planeMesh, plane) {
+		planeMesh.simulatorPlane = plane;
+		planeMesh.label = plane.label || plane.type;
+		planeMesh.orientation = plane.type;
+		planeMesh.position.copy(plane.position);
+		planeMesh.quaternion.copy(plane.quaternion);
+		const prevChangedTime = this._lastChangedTimes.get(planeMesh);
+		if (plane.lastChangedTime === void 0 || prevChangedTime === void 0 || plane.lastChangedTime !== prevChangedTime) {
+			const newGeometry = createPlaneGeometryFromVector2(plane.polygon);
+			planeMesh.geometry.dispose();
+			planeMesh.geometry = newGeometry;
+			if (plane.lastChangedTime !== void 0) this._lastChangedTimes.set(planeMesh, plane.lastChangedTime);
+			else this._lastChangedTimes.delete(planeMesh);
+		}
+	}
 	setSimulatorPlanes(planes) {
 		this.usingSimulatorPlanes = true;
-		for (const plane of Array.from(this._detectedPlanes.keys())) this._removePlaneMesh(plane);
-		for (const plane of planes) this._addSimulatorPlaneMesh(plane);
+		const planesToRemove = new Set(this._detectedPlanes.keys());
+		for (const plane of planes) {
+			planesToRemove.delete(plane);
+			const existing = this._detectedPlanes.get(plane);
+			if (existing) this._updateSimulatorPlaneMesh(existing, plane);
+			else this._addSimulatorPlaneMesh(plane);
+		}
+		for (const plane of planesToRemove) this._removePlaneMesh(plane);
 	}
 	clearSimulatorPlanes() {
 		if (!this.usingSimulatorPlanes) return;
@@ -13006,6 +18777,18 @@ function durationToMs(duration) {
 }
 //#endregion
 //#region src/world/HorizontalPlacement.ts
+const ORTHOGONALITY_TOLERANCE = 1e-6;
+const MIN_DISTANCE_METERS = .75;
+const MAX_DISTANCE_METERS = 3;
+const PREFERRED_DISTANCE_METERS = 1.5;
+const MIN_COMFORT_DISTANCE_METERS = 1.1;
+const TABLE_SCORE = 100;
+const OTHER_SURFACE_SCORE = 50;
+const HEIGHT_WEIGHT = 20;
+const ABOVE_CAMERA_PENALTY = 100;
+const ALIGNMENT_WEIGHT = 50;
+const DISTANCE_WEIGHT = 10;
+const TOO_CLOSE_PENALTY = 60;
 /**
 * Places an object onto a suitable horizontal plane in the environment.
 * It prioritizes planes in front of the user, prefers tables/elevated surfaces over floors,
@@ -13021,9 +18804,9 @@ function durationToMs(duration) {
 *    the sampling range to a 3.0-meter radius bounding box centered around this projection, and grid-samples coordinates
 *    strictly within the plane's polygon boundaries.
 * 4. **Priority Scoring**: Assigns scores to sampled candidates, prioritizing elevated surfaces (tables over floors)
-*    located comfortably in front of the user (0.4m to 3.0m range, pointing in camera look direction).
-* 5. **Validation & Collision Check**: Evaluates candidates in descending score order, temporarily positioning and orienting
-*    the object upright on the plane normal facing the user. Validates placement against the bounds of collidable obstacles.
+*    located comfortably in front of the user (0.75m to 3.0m range, pointing in camera look direction).
+* 5. **Validation & Collision Check**: Evaluates candidate poses in descending score order without moving the object.
+*    Validates placement against the bounds of collidable obstacles.
 * 6. **Frame Yielding & Retry**: If no candidates succeed in the current frame, yields to the next frame via `waitFrame`
 *    and repeats the process until a clean spot is found or the timeout is reached.
 *
@@ -13034,55 +18817,79 @@ function durationToMs(duration) {
 * @param meshes - The MeshDetector instance providing environmental mesh obstacles.
 * @param waitFrame - The WaitFrame component to yield execution between frames.
 * @param timeout - Timeout duration as a Temporal.Duration or Temporal.DurationLike object (defaults to 500ms).
-* @param gridSteps - Number of steps along each axis for grid sampling candidate positions (defaults to 10).
+* @param gridSteps - Number of steps along each axis for grid sampling candidate positions.
 * @returns A promise resolving to true if successfully placed, false otherwise.
 */
 async function placeOnHorizontalSurface(objectToPlace, camera, scene, planes, meshes, waitFrame, timer, timeout, gridSteps) {
 	const timeoutSeconds = durationToMs(timeout) / 1e3;
 	const startElapsed = timer.getElapsed();
+	let lastAttemptElapsed;
+	let lastEvaluatedPlanes;
+	let lastPlaneChangedTimes;
 	while (true) {
-		if (timer.getElapsed() - startElapsed >= timeoutSeconds) return false;
-		if (!planes) {
-			await waitFrame.waitFrame();
-			continue;
-		}
-		const horizontalPlanes = planes.get().filter((plane) => {
-			const orientation = (plane.orientation || "").toLowerCase();
-			const label = (plane.label || "").toLowerCase();
-			if (new THREE.Vector3(0, 1, 0).applyQuaternion(plane.quaternion).normalize().y < 0) return false;
-			return orientation === "horizontal" || label === "floor" || label === "table" || label === "desk" || label === "counter" || label === "horizontal";
-		});
+		const elapsed = timer.getElapsed() - startElapsed;
+		if (elapsed >= timeoutSeconds) return false;
+		const horizontalPlanes = getHorizontalPlanes(planes);
 		if (horizontalPlanes.length === 0) {
 			await waitFrame.waitFrame();
 			continue;
 		}
+		if (lastAttemptElapsed !== void 0 && elapsed > lastAttemptElapsed && elapsed - lastAttemptElapsed < .249999 && !havePlanesChanged(horizontalPlanes, lastEvaluatedPlanes, lastPlaneChangedTimes)) {
+			await waitFrame.waitFrame();
+			continue;
+		}
+		lastAttemptElapsed = elapsed;
+		lastEvaluatedPlanes = horizontalPlanes;
+		lastPlaneChangedTimes = horizontalPlanes.map((plane) => plane.xrPlane?.lastChangedTime ?? plane.simulatorPlane?.lastChangedTime ?? 0);
+		const localSubtreeBoxes = collectSubtreeLocalBoxes(objectToPlace);
+		objectToPlace.parent?.updateWorldMatrix(true, false);
+		const parentWorldMatrix = objectToPlace.parent?.matrixWorld ?? IDENTITY_MATRIX;
+		const determinant = parentWorldMatrix.determinant();
+		const { scale } = objectToPlace;
+		if (!localSubtreeBoxes.length || !Number.isFinite(determinant) || determinant === 0 || scale.x === 0 || scale.y === 0 || scale.z === 0) {
+			await waitFrame.waitFrame();
+			continue;
+		}
+		const parentInverse = parentWorldMatrix.clone().invert();
 		const collidableObjects = [];
-		scene.traverse((child) => {
-			if (!child.visible) return;
-			if (child === objectToPlace || isDescendantOf(child, objectToPlace)) return;
-			if (child === planes) return;
-			if (meshes && isDescendantOf(child, meshes)) return;
-			if (child === camera || child === scene) return;
+		const collectObstacles = (child) => {
+			if (!child.visible || child.userData.xrblocksPrivate === true) return;
+			if (child === objectToPlace || child === meshes || child === camera) return;
 			if (child.name && (child.name.includes("controller") || child.name.includes("reticle") || child.name.includes("helper"))) return;
-			if (child.isMesh) collidableObjects.push(child);
-		});
+			if ("isMesh" in child && child.isMesh) collidableObjects.push(child);
+			for (const descendant of child.children) collectObstacles(descendant);
+		};
+		collectObstacles(scene);
 		const candidates = [];
 		const cameraPos = camera.getWorldPosition(new THREE.Vector3());
-		const cameraForward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+		const cameraForward = camera.getWorldDirection(new THREE.Vector3());
+		const localCameraScratch = new THREE.Vector3();
+		const worldPtScratch = new THREE.Vector3();
+		const toPointScratch = new THREE.Vector3();
 		for (const plane of horizontalPlanes) {
 			const polygon = getLocalPolygon(plane);
-			if (polygon.length === 0) continue;
-			const localCameraPos = plane.worldToLocal(cameraPos.clone());
+			if (polygon.length < 3 || plane.matrixWorld.determinant() === 0) continue;
+			const planeInverse = plane.matrixWorld.clone().invert();
+			const normal = new THREE.Vector3(0, 1, 0).transformDirection(plane.matrixWorld);
+			const localCameraPos = localCameraScratch.copy(cameraPos).applyMatrix4(planeInverse);
 			const localProjected = new THREE.Vector2(localCameraPos.x, localCameraPos.z);
-			const polygonMinX = Math.min(...polygon.map((p) => p.x));
-			const polygonMaxX = Math.max(...polygon.map((p) => p.x));
-			const polygonMinY = Math.min(...polygon.map((p) => p.y));
-			const polygonMaxY = Math.max(...polygon.map((p) => p.y));
-			const searchRadius = 3;
-			const minX = Math.max(polygonMinX, localProjected.x - searchRadius);
-			const maxX = Math.min(polygonMaxX, localProjected.x + searchRadius);
-			const minY = Math.max(polygonMinY, localProjected.y - searchRadius);
-			const maxY = Math.min(polygonMaxY, localProjected.y + searchRadius);
+			let polygonMinX = Infinity;
+			let polygonMaxX = -Infinity;
+			let polygonMinY = Infinity;
+			let polygonMaxY = -Infinity;
+			for (const p of polygon) {
+				if (p.x < polygonMinX) polygonMinX = p.x;
+				if (p.x > polygonMaxX) polygonMaxX = p.x;
+				if (p.y < polygonMinY) polygonMinY = p.y;
+				if (p.y > polygonMaxY) polygonMaxY = p.y;
+			}
+			const planeScale = worldPtScratch.setFromMatrixScale(plane.matrixWorld);
+			const xRadius = MAX_DISTANCE_METERS / planeScale.x;
+			const zRadius = MAX_DISTANCE_METERS / planeScale.z;
+			const minX = Math.max(polygonMinX, localProjected.x - xRadius);
+			const maxX = Math.min(polygonMaxX, localProjected.x + xRadius);
+			const minY = Math.max(polygonMinY, localProjected.y - zRadius);
+			const maxY = Math.min(polygonMaxY, localProjected.y + zRadius);
 			if (minX >= maxX || minY >= maxY) continue;
 			const localPoints = [];
 			if (isPointInPolygon(localProjected, polygon)) localPoints.push(localProjected);
@@ -13098,64 +18905,90 @@ async function placeOnHorizontalSurface(objectToPlace, camera, scene, planes, me
 					if (isPointInPolygon(candidatePt, polygon)) localPoints.push(candidatePt);
 				}
 			}
+			const label = (plane.label || "").toLowerCase();
+			let semanticScore = OTHER_SURFACE_SCORE;
+			if (label === "table" || label === "desk" || label === "counter") semanticScore = TABLE_SCORE;
+			else if (label === "floor") semanticScore = 0;
 			for (const localPt of localPoints) {
-				const localVec = new THREE.Vector3(localPt.x, 0, localPt.y);
-				const worldPt = plane.localToWorld(localVec);
-				const label = (plane.label || "").toLowerCase();
-				let semanticScore = 50;
-				if (label === "table" || label === "desk" || label === "counter") semanticScore = 100;
-				else if (label === "floor") semanticScore = 0;
+				const worldPt = worldPtScratch.set(localPt.x, 0, localPt.y).applyMatrix4(plane.matrixWorld);
 				const heightDiff = worldPt.y - cameraPos.y;
-				let heightScore = worldPt.y * 20;
-				if (heightDiff > 0) heightScore -= heightDiff * 100;
-				const toPoint = worldPt.clone().sub(cameraPos);
+				const heightScore = worldPt.y * HEIGHT_WEIGHT - Math.max(0, heightDiff) * ABOVE_CAMERA_PENALTY;
+				const toPoint = toPointScratch.copy(worldPt).sub(cameraPos);
 				const distance = toPoint.length();
-				if (distance < .4 || distance > 3) continue;
-				const alignment = toPoint.normalize().dot(cameraForward);
-				let alignmentScore = -1e3;
-				if (alignment >= 0) alignmentScore = alignment * 50;
-				const distancePenalty = -Math.abs(distance - 1.5) * 10;
-				const score = semanticScore + heightScore + alignmentScore + distancePenalty;
+				if (distance < MIN_DISTANCE_METERS || distance > MAX_DISTANCE_METERS) continue;
+				const alignment = toPoint.multiplyScalar(1 / distance).dot(cameraForward);
+				const alignmentScore = alignment >= 0 ? alignment * ALIGNMENT_WEIGHT : -1e3;
+				const distancePenalty = Math.max(0, MIN_COMFORT_DISTANCE_METERS - distance) * TOO_CLOSE_PENALTY + Math.abs(distance - PREFERRED_DISTANCE_METERS) * DISTANCE_WEIGHT;
+				const score = semanticScore + heightScore + alignmentScore - distancePenalty;
 				candidates.push({
 					plane,
-					point: worldPt,
+					planeInverse,
+					normal,
+					point: worldPt.clone(),
 					score
 				});
 			}
 		}
+		if (!candidates.length) {
+			await waitFrame.waitFrame();
+			continue;
+		}
 		candidates.sort((a, b) => b.score - a.score);
-		let placed = false;
-		const origPosition = objectToPlace.position.clone();
-		const origQuaternion = objectToPlace.quaternion.clone();
+		if (collidableObjects.some((obstacle) => isDescendantOf(objectToPlace, obstacle))) {
+			await waitFrame.waitFrame();
+			continue;
+		}
 		const obstacleBox = new THREE.Box3();
 		let obstacleBounds;
+		const position = new THREE.Vector3();
+		const quaternion = new THREE.Quaternion();
+		const upVector = new THREE.Vector3();
+		const forwardVector = new THREE.Vector3();
+		const rightVector = new THREE.Vector3();
+		const rotationMatrix = new THREE.Matrix4();
+		const rootMatrix = new THREE.Matrix4();
+		const nodeMatrix = new THREE.Matrix4();
+		const transformedNodeBox = new THREE.Box3();
+		const collisionBox = new THREE.Box3();
+		const planeBounds = new THREE.Box3();
+		function measureBounds(bounds) {
+			bounds.makeEmpty();
+			for (const entry of localSubtreeBoxes) {
+				nodeMatrix.multiplyMatrices(rootMatrix, entry.relMatrix);
+				transformedNodeBox.copy(entry.box).applyMatrix4(nodeMatrix);
+				bounds.union(transformedNodeBox);
+			}
+		}
 		for (const cand of candidates) {
 			if (timer.getElapsed() - startElapsed >= timeoutSeconds) break;
-			objectToPlace.position.set(0, 0, 0);
-			const planeNormal = new THREE.Vector3(0, 1, 0).applyQuaternion(cand.plane.quaternion).normalize();
-			const forwardVector = cameraPos.clone().sub(cand.point);
-			forwardVector.projectOnPlane(planeNormal).normalize();
-			const rightVector = new THREE.Vector3().crossVectors(planeNormal, forwardVector).normalize();
-			const rotationMatrix = new THREE.Matrix4().makeBasis(rightVector, planeNormal, forwardVector);
-			objectToPlace.quaternion.setFromRotationMatrix(rotationMatrix);
-			objectToPlace.updateMatrixWorld(true);
-			const tempBox = getObjectBoundingBox(objectToPlace);
-			if (!hasFiniteBounds(tempBox)) continue;
-			const bottomOffset = -tempBox.min.y;
-			objectToPlace.position.copy(cand.point);
-			objectToPlace.position.y += bottomOffset;
-			objectToPlace.updateMatrixWorld(true);
-			const objectBox = getObjectBoundingBox(objectToPlace);
-			if (!hasFiniteBounds(objectBox)) continue;
-			const collisionBox = objectBox.clone();
+			upVector.copy(cand.normal).transformDirection(parentInverse);
+			forwardVector.copy(cameraPos).sub(cand.point).projectOnPlane(cand.normal);
+			if (forwardVector.lengthSq() < Number.EPSILON) forwardVector.setFromMatrixColumn(cand.plane.matrixWorld, 2);
+			forwardVector.transformDirection(parentInverse);
+			if (Math.abs(upVector.dot(forwardVector)) > ORTHOGONALITY_TOLERANCE) continue;
+			rightVector.crossVectors(upVector, forwardVector).normalize();
+			rotationMatrix.makeBasis(rightVector, upVector, forwardVector);
+			quaternion.setFromRotationMatrix(rotationMatrix).normalize();
+			rootMatrix.compose(ZERO_VECTOR, quaternion, objectToPlace.scale).premultiply(parentWorldMatrix).setPosition(ZERO_VECTOR);
+			measureBounds(collisionBox);
+			if (!hasFiniteBounds(collisionBox)) continue;
+			if (cand.normal.y !== 1) {
+				rootMatrix.setPosition(cand.point).premultiply(cand.planeInverse);
+				measureBounds(planeBounds);
+				position.setFromMatrixColumn(cand.plane.matrixWorld, 1).multiplyScalar(-planeBounds.min.y).add(cand.point);
+			} else {
+				position.copy(cand.point);
+				position.y -= collisionBox.min.y;
+			}
+			collisionBox.translate(position);
 			let collision = false;
 			for (const obstacle of collidableObjects) {
 				if (obstacle === cand.plane) continue;
 				let bounds = obstacleBounds?.get(obstacle);
 				if (!bounds) {
-					obstacle.updateMatrixWorld(true);
+					obstacle.updateWorldMatrix(true, false);
 					bounds = obstacleBox.setFromObject(obstacle);
-					if (obstacleBounds && !isDescendantOf(objectToPlace, obstacle)) {
+					if (obstacleBounds) {
 						bounds = bounds.clone();
 						obstacleBounds.set(obstacle, bounds);
 					}
@@ -13166,20 +18999,52 @@ async function placeOnHorizontalSurface(objectToPlace, camera, scene, planes, me
 				}
 			}
 			if (!collision) {
-				placed = true;
-				break;
+				position.applyMatrix4(parentInverse);
+				if (!Number.isFinite(position.lengthSq())) continue;
+				objectToPlace.position.copy(position);
+				objectToPlace.quaternion.copy(quaternion);
+				if (!objectToPlace.matrixAutoUpdate) objectToPlace.updateMatrix();
+				objectToPlace.updateMatrixWorld(true);
+				return true;
 			}
 			obstacleBounds ??= /* @__PURE__ */ new Map();
 		}
-		if (placed) return true;
-		objectToPlace.position.copy(origPosition);
-		objectToPlace.quaternion.copy(origQuaternion);
 		await waitFrame.waitFrame();
 	}
 }
+function getHorizontalPlanes(planes) {
+	if (!planes) return [];
+	return planes.get().filter((plane) => {
+		const orientation = plane.orientation?.toLowerCase();
+		const label = plane.label?.toLowerCase();
+		if (orientation === "vertical" || label === "ceiling") return false;
+		plane.updateWorldMatrix(true, false);
+		if (planeUp.setFromMatrixColumn(plane.matrixWorld, 1).y <= 0) return false;
+		return orientation === "horizontal" || label === "floor" || label === "table" || label === "desk" || label === "counter" || label === "horizontal";
+	});
+}
+const IDENTITY_MATRIX = new THREE.Matrix4();
+const planeUp = new THREE.Vector3();
+const ZERO_VECTOR = new THREE.Vector3();
+const xrPlanePolygonCache = /* @__PURE__ */ new WeakMap();
+function havePlanesChanged(current, prevPlanes, prevChangedTimes) {
+	if (!prevPlanes || !prevChangedTimes || current.length !== prevPlanes.length) return true;
+	for (let i = 0; i < current.length; i++) if (current[i] !== prevPlanes[i] || (current[i].xrPlane?.lastChangedTime ?? current[i].simulatorPlane?.lastChangedTime ?? 0) !== prevChangedTimes[i]) return true;
+	return false;
+}
 function getLocalPolygon(plane) {
 	if (plane.simulatorPlane) return plane.simulatorPlane.polygon;
-	else if (plane.xrPlane) return plane.xrPlane.polygon.map((p) => new THREE.Vector2(p.x, p.z));
+	else if (plane.xrPlane) {
+		const xrPlane = plane.xrPlane;
+		const cached = xrPlanePolygonCache.get(xrPlane);
+		if (cached && cached.lastChangedTime === xrPlane.lastChangedTime) return cached.polygon;
+		const polygon = xrPlane.polygon.map((p) => new THREE.Vector2(p.x, p.z));
+		xrPlanePolygonCache.set(xrPlane, {
+			lastChangedTime: xrPlane.lastChangedTime,
+			polygon
+		});
+		return polygon;
+	}
 	return [];
 }
 function isPointInPolygon(point, polygon) {
@@ -13199,30 +19064,46 @@ function isDescendantOf(child, parent) {
 	}
 	return false;
 }
-function getObjectBoundingBox(object) {
-	const box = new THREE.Box3();
-	function traverse(node) {
-		if (!node.visible || node.userData.xrblocksPrivate === true) return;
+function collectSubtreeLocalBoxes(root) {
+	const entries = [];
+	function traverse(node, relMatrix) {
+		if (node !== root && !node.visible || node.userData.xrblocksPrivate === true) return;
 		const boundedObject = node;
 		if (boundedObject.boundingBox === null) boundedObject.computeBoundingBox?.();
-		if (boundedObject.boundingBox) {
-			const tempBox = boundedObject.boundingBox.clone();
-			tempBox.applyMatrix4(node.matrixWorld);
-			box.union(tempBox);
+		if (node instanceof UICard) {
+			const size = getResolvedUICardSize(node);
+			if (size) {
+				const x = -CARD_ANCHORS[node.anchorX] * size.width;
+				const y = -CARD_ANCHORS[node.anchorY] * size.height;
+				entries.push({
+					box: new THREE.Box3(new THREE.Vector3(x, y, 0), new THREE.Vector3(x + size.width, y + size.height, 0)),
+					relMatrix
+				});
+			}
+		} else if (boundedObject.boundingBox?.isBox3) {
+			if (!boundedObject.boundingBox.isEmpty()) entries.push({
+				box: boundedObject.boundingBox,
+				relMatrix: relMatrix.clone()
+			});
 		} else {
 			const mesh = node;
 			if (mesh.geometry) {
 				if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-				const tempBox = mesh.geometry.boundingBox.clone();
-				tempBox.applyMatrix4(mesh.matrixWorld);
-				box.union(tempBox);
+				if (mesh.geometry.boundingBox && !mesh.geometry.boundingBox.isEmpty()) entries.push({
+					box: mesh.geometry.boundingBox,
+					relMatrix: relMatrix.clone()
+				});
 			}
 		}
-		for (const child of node.children) traverse(child);
+		for (const child of node.children) {
+			const childMatrix = new THREE.Matrix4();
+			if (child.matrixAutoUpdate) childMatrix.compose(child.position, child.quaternion, child.scale);
+			else childMatrix.copy(child.matrix);
+			traverse(child, childMatrix.premultiply(relMatrix));
+		}
 	}
-	object.updateMatrixWorld(true);
-	traverse(object);
-	return box;
+	traverse(root, IDENTITY_MATRIX);
+	return entries;
 }
 function hasFiniteBounds(box) {
 	return !box.isEmpty() && Number.isFinite(box.min.x) && Number.isFinite(box.min.y) && Number.isFinite(box.min.z) && Number.isFinite(box.max.x) && Number.isFinite(box.max.y) && Number.isFinite(box.max.z);
@@ -13787,7 +19668,6 @@ var HumanRecognizer = class extends Script {
 		this.lastContinuousDetectionStartedAtMs = -Infinity;
 		this.disposed = false;
 		this.poses = [];
-		this.targetDevice = "galaxyxr";
 	}
 	static {
 		this.dependencies = {
@@ -13797,6 +19677,18 @@ var HumanRecognizer = class extends Script {
 			camera: THREE.Camera,
 			rendererHolder: RendererHolder
 		};
+	}
+	/**
+	* Device camera profile used to place detected poses in world space.
+	* Follows the device camera's `targetDevice` unless assigned here. Assign
+	* `undefined` to follow it again; unknown profile keys throw.
+	*/
+	get targetDevice() {
+		return this.targetDeviceOverride ?? this.deviceCamera?.targetDevice ?? resolveDeviceCameraTarget();
+	}
+	set targetDevice(targetDevice) {
+		if (targetDevice !== void 0) assertDeviceCameraTarget(targetDevice);
+		this.targetDeviceOverride = targetDevice;
 	}
 	init({ options, deviceCamera, depth, camera, rendererHolder }) {
 		this.options = options;
@@ -14357,7 +20249,6 @@ var FaceRecognizer = class extends Script {
 		this.lastContinuousDetectionStartedAtMs = -Infinity;
 		this.disposed = false;
 		this.detectedFaces = [];
-		this.targetDevice = "galaxyxr";
 		this.cachedDepthMeshSnapshot = null;
 		this.cachedDepthMeshSource = null;
 		this.cachedDepthMeshVersion = -1;
@@ -14370,6 +20261,18 @@ var FaceRecognizer = class extends Script {
 			camera: THREE.Camera,
 			rendererHolder: RendererHolder
 		};
+	}
+	/**
+	* Device camera profile used to place detected faces in world space.
+	* Follows the device camera's `targetDevice` unless assigned here. Assign
+	* `undefined` to follow it again; unknown profile keys throw.
+	*/
+	get targetDevice() {
+		return this.targetDeviceOverride ?? this.deviceCamera?.targetDevice ?? resolveDeviceCameraTarget();
+	}
+	set targetDevice(targetDevice) {
+		if (targetDevice !== void 0) assertDeviceCameraTarget(targetDevice);
+		this.targetDeviceOverride = targetDevice;
 	}
 	init({ options, deviceCamera, depth, camera, rendererHolder }) {
 		this.options = options;
@@ -14939,6 +20842,1168 @@ var World = class extends Script {
 		this.humans = void 0;
 		this.faces = void 0;
 		this.segmentation = void 0;
+	}
+};
+//#endregion
+//#region src/core/components/AdditiveDisplaySimulation.ts
+const NAME = "XR Blocks additive display simulation";
+const RADIUS = 1;
+const WIDTH_SEGMENTS = 8;
+const HEIGHT_SEGMENTS = 4;
+const RENDER_ORDER = Number.MAX_SAFE_INTEGER;
+const MIN_DIMMING = 0;
+const MAX_DIMMING = 1;
+function isValidDimming(dimming) {
+	return Number.isFinite(dimming) && dimming >= MIN_DIMMING && dimming <= MAX_DIMMING;
+}
+/** Simulates additive output while an alpha-blend XR session is presenting. */
+var AdditiveDisplaySimulation = class extends THREE.Mesh {
+	constructor(scene, camera, options) {
+		const initialDimming = options.simulatedDimming;
+		if (options.simulateAdditiveDisplay && !isValidDimming(initialDimming)) throw new RangeError(`Options.simulatedDimming must be between ${MIN_DIMMING} and ${MAX_DIMMING}.`);
+		super(new THREE.SphereGeometry(RADIUS, WIDTH_SEGMENTS, HEIGHT_SEGMENTS), new THREE.MeshBasicMaterial({
+			transparent: true,
+			premultipliedAlpha: true,
+			blending: THREE.CustomBlending,
+			blendEquation: THREE.AddEquation,
+			blendSrc: THREE.ZeroFactor,
+			blendDst: THREE.OneFactor,
+			blendEquationAlpha: THREE.AddEquation,
+			blendSrcAlpha: THREE.OneFactor,
+			blendDstAlpha: THREE.ZeroFactor,
+			depthTest: false,
+			depthWrite: false,
+			side: THREE.BackSide,
+			toneMapped: false
+		}));
+		this.scene = scene;
+		this.camera = camera;
+		this.options = options;
+		this.lastValidDimming = MIN_DIMMING;
+		this.warnedInvalidDimming = false;
+		this.name = NAME;
+		this.renderOrder = RENDER_ORDER;
+		this.frustumCulled = false;
+		this.userData.xrblocksPrivate = true;
+		this.userData.xrblocksAdditiveDisplaySimulation = true;
+		this.raycast = () => {};
+		this.lastValidDimming = isValidDimming(initialDimming) ? initialDimming : MIN_DIMMING;
+	}
+	onXRSessionStarted(session) {
+		this.onXRSessionEnded();
+		if (!this.options.simulateAdditiveDisplay || session.environmentBlendMode !== "alpha-blend") return;
+		this.material.opacity = this.readDimming();
+		this.position.setFromMatrixPosition(this.camera.matrixWorld);
+		this.scene.add(this);
+	}
+	onXRSessionEnded() {
+		this.removeFromParent();
+	}
+	update() {
+		if (!this.parent) return;
+		this.material.opacity = this.readDimming();
+		this.position.setFromMatrixPosition(this.camera.matrixWorld);
+	}
+	readDimming() {
+		const dimming = this.options.simulatedDimming;
+		if (!isValidDimming(dimming)) {
+			if (!this.warnedInvalidDimming) {
+				this.warnedInvalidDimming = true;
+				console.warn(`Options.simulatedDimming must be between ${MIN_DIMMING} and ${MAX_DIMMING}; keeping the last valid value.`);
+			}
+			return this.lastValidDimming;
+		}
+		this.lastValidDimming = dimming;
+		return dimming;
+	}
+	dispose() {
+		this.onXRSessionEnded();
+		this.geometry.dispose();
+		this.material.dispose();
+	}
+};
+//#endregion
+//#region src/core/components/XRTransition.ts
+/**
+* Manages smooth transitions between AR (transparent) and VR (colored)
+* backgrounds within an active XR session.
+*/
+var XRTransition = class extends MeshScript {
+	static {
+		this.dependencies = {
+			rendererHolder: RendererHolder,
+			camera: THREE.Camera,
+			timer: THREE.Timer,
+			scene: THREE.Scene,
+			options: Options
+		};
+	}
+	constructor() {
+		const geometry = new THREE.SphereGeometry(1, 64, 32);
+		const material = new THREE.MeshBasicMaterial({
+			color: 16777215,
+			transparent: true,
+			opacity: 0,
+			depthTest: false,
+			depthWrite: false,
+			side: THREE.BackSide
+		});
+		super(geometry, material);
+		this.xb = { pointerEvents: "none" };
+		this.currentMode = "AR";
+		this.transitionTime = 1.5;
+		this.targetAlpha = 0;
+		this.defaultBackgroundColor = new THREE.Color(16777215);
+		this.renderOrder = -Infinity;
+	}
+	init({ rendererHolder, camera, timer, scene, options }) {
+		this.renderer = rendererHolder.renderer;
+		this.sceneCamera = camera;
+		this.timer = timer;
+		this.scene = scene;
+		this.transitionTime = options.transition.transitionTime;
+		this.defaultBackgroundColor.set(options.transition.defaultBackgroundColor);
+		this.material.color.copy(this.defaultBackgroundColor);
+		this.scene.add(this);
+	}
+	/**
+	* Starts the transition to a VR background.
+	* @param options - Optional parameters.
+	*/
+	toVR({ targetAlpha = 1, color } = {}) {
+		this.targetAlpha = THREE.MathUtils.clamp(targetAlpha, 0, 1);
+		this.material.color.set(color ?? this.defaultBackgroundColor);
+		this.currentMode = "VR";
+	}
+	/**
+	* Starts the transition to a transparent AR background.
+	*/
+	toAR() {
+		this.targetAlpha = 0;
+		this.currentMode = "AR";
+	}
+	update() {
+		if (this.renderer.xr.isPresenting) this.renderer.xr.getCamera().getWorldPosition(this.position);
+		else this.sceneCamera.getWorldPosition(this.position);
+		const currentOpacity = this.material.opacity;
+		if (currentOpacity !== this.targetAlpha) {
+			const lerpFactor = this.timer.getDelta() / this.transitionTime;
+			this.material.opacity = THREE.MathUtils.lerp(currentOpacity, this.targetAlpha, lerpFactor);
+			if (Math.abs(this.material.opacity - this.targetAlpha) < .01) this.material.opacity = this.targetAlpha;
+		}
+	}
+	dispose() {
+		if (this.parent) this.parent.remove(this);
+		this.material.dispose();
+		this.geometry.dispose();
+	}
+};
+//#endregion
+//#region src/core/components/PermissionsManager.ts
+/**
+* A utility class to manage and request browser permissions for
+* Location, Camera, and Microphone.
+*/
+var PermissionsManager = class {
+	/**
+	* Requests permission to access the user's geolocation.
+	* Note: This actually attempts to fetch the position to trigger the prompt.
+	*/
+	async requestLocationPermission() {
+		if (!("geolocation" in navigator)) return {
+			granted: false,
+			status: "error",
+			error: "Geolocation is not supported by this browser."
+		};
+		return new Promise((resolve) => {
+			navigator.geolocation.getCurrentPosition(() => {
+				resolve({
+					granted: true,
+					status: "granted"
+				});
+			}, (error) => {
+				let errorMsg = "Unknown error";
+				switch (error.code) {
+					case error.PERMISSION_DENIED:
+						errorMsg = "User denied the request.";
+						break;
+					case error.POSITION_UNAVAILABLE:
+						errorMsg = "Location information is unavailable.";
+						break;
+					case error.TIMEOUT: errorMsg = "The request to get user location timed out.";
+				}
+				resolve({
+					granted: false,
+					status: "denied",
+					error: errorMsg
+				});
+			}, { timeout: 1e4 });
+		});
+	}
+	/**
+	* Requests permission to access the microphone.
+	* Opens a stream to trigger the prompt, then immediately closes it.
+	*/
+	async requestMicrophonePermission() {
+		return this.requestMediaPermission({ audio: true });
+	}
+	/**
+	* Requests permission to access the camera.
+	* Opens a stream to trigger the prompt, then immediately closes it.
+	*/
+	async requestCameraPermission(options) {
+		return this.requestMediaPermission({ video: true }, options);
+	}
+	/**
+	* Requests permission for both camera and microphone simultaneously.
+	*/
+	async requestAVPermission() {
+		return this.requestMediaPermission({
+			video: true,
+			audio: true
+		});
+	}
+	/**
+	* Internal helper to handle getUserMedia requests.
+	* Crucially, this stops the tracks immediately after permission is granted
+	* so the hardware doesn't remain active.
+	*/
+	async requestMediaPermission(constraints, options) {
+		if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return {
+			granted: false,
+			status: "error",
+			error: "Media Devices API is not supported by this browser."
+		};
+		try {
+			(await navigator.mediaDevices.getUserMedia(constraints)).getTracks().forEach((track) => track.stop());
+			return {
+				granted: true,
+				status: "granted"
+			};
+		} catch (err) {
+			if (this.shouldAllowVideoFallback(err, constraints, options)) return {
+				granted: true,
+				status: "granted"
+			};
+			const status = "denied";
+			let errorMessage = "Permission denied";
+			if (err instanceof Error) {
+				if (err.name === "NotFoundError" || err.name === "DevicesNotFoundError") return {
+					granted: false,
+					status: "error",
+					error: "Hardware not found."
+				};
+				errorMessage = err.message || errorMessage;
+			}
+			return {
+				granted: false,
+				status,
+				error: errorMessage
+			};
+		}
+	}
+	shouldAllowVideoFallback(err, constraints, options) {
+		if (!options?.allowVideoFallback || !this.isVideoOnlyRequest(constraints)) return false;
+		return err instanceof Error && (err.name === "NotFoundError" || err.name === "DevicesNotFoundError");
+	}
+	isVideoOnlyRequest(constraints) {
+		const requestsVideo = constraints.video !== void 0 && constraints.video !== false;
+		const requestsAudio = constraints.audio !== void 0 && constraints.audio !== false;
+		return requestsVideo && !requestsAudio;
+	}
+	/**
+	* Requests multiple permissions sequentially.
+	* Returns a single result: granted is true only if ALL requested permissions are granted.
+	*/
+	async checkAndRequestPermissions({ geolocation = false, camera = false, microphone = false }, options) {
+		const results = [];
+		if (geolocation) {
+			if (await this.checkPermissionStatus("geolocation") === "granted") results.push({
+				granted: true,
+				status: "granted"
+			});
+			else results.push(await this.requestLocationPermission());
+		}
+		if (camera && microphone) {
+			const camStatus = await this.checkPermissionStatus("camera");
+			const micStatus = await this.checkPermissionStatus("microphone");
+			if (camStatus === "granted" && micStatus === "granted") results.push({
+				granted: true,
+				status: "granted"
+			});
+			else if (camStatus === "granted") results.push(await this.requestMicrophonePermission());
+			else if (micStatus === "granted") results.push(await this.requestCameraPermission(options));
+			else results.push(await this.requestAVPermission());
+		} else if (camera) {
+			if (await this.checkPermissionStatus("camera") === "granted") results.push({
+				granted: true,
+				status: "granted"
+			});
+			else results.push(await this.requestCameraPermission(options));
+		} else if (microphone) {
+			if (await this.checkPermissionStatus("microphone") === "granted") results.push({
+				granted: true,
+				status: "granted"
+			});
+			else results.push(await this.requestMicrophonePermission());
+		}
+		if (results.length === 0) return {
+			granted: true,
+			status: "granted"
+		};
+		const allGranted = results.every((r) => r.granted);
+		const anyDenied = results.find((r) => r.status === "denied");
+		const anyError = results.find((r) => r.status === "error");
+		const errors = results.filter((r) => r.error).map((r) => r.error).join(" | ");
+		let finalStatus = "granted";
+		if (anyError) finalStatus = "error";
+		else if (anyDenied) finalStatus = "denied";
+		return {
+			granted: allGranted,
+			status: finalStatus,
+			error: errors || void 0
+		};
+	}
+	/**
+	* Checks the current status of a permission without triggering a prompt.
+	* Useful for UI state (e.g., disabling buttons if already denied).
+	* * @param permissionName - 'geolocation', 'camera', or 'microphone'
+	*/
+	async checkPermissionStatus(permissionName) {
+		if (!navigator.permissions || !navigator.permissions.query) return "unknown";
+		try {
+			let queryName;
+			if (permissionName === "geolocation") queryName = "geolocation";
+			else if (permissionName === "camera" || permissionName === "microphone") {
+				const descriptor = { name: permissionName };
+				return (await navigator.permissions.query(descriptor)).state;
+			} else return "unknown";
+			return (await navigator.permissions.query({ name: queryName })).state;
+		} catch (error) {
+			console.warn(`Error checking permission status for ${permissionName}`, error);
+			return "unknown";
+		}
+	}
+};
+//#endregion
+//#region src/core/components/WebGPUXRSupport.ts
+/**
+* Elevated WebGPU device limits requested by default (clamped to what the
+* hardware adapter supports) so compute-heavy subsystems such as
+* `@sparkjsdev/radix` 3DGS projection, compaction, and radix sorting are not
+* artificially capped at the WebGPU specification minimums (e.g., 256 texture
+* array layers, 128 MiB storage buffer binding, 16 KiB workgroup storage, and
+* 8 storage buffers per shader stage).
+*/
+const WEBGPU_RADIX_BASELINE_LIMITS = {
+	maxTextureDimension1D: 16384,
+	maxTextureDimension2D: 16384,
+	maxTextureArrayLayers: 2048,
+	maxBufferSize: 1 << 30,
+	maxStorageBufferBindingSize: 256 << 20,
+	maxComputeWorkgroupStorageSize: 32768,
+	maxColorAttachmentBytesPerSample: 64,
+	maxStorageBuffersPerShaderStage: 10,
+	maxStorageBuffersInVertexStage: 10,
+	maxStorageBuffersInFragmentStage: 10
+};
+const WEBGPU_SPEC_DEFAULT_LIMITS = {
+	maxTextureDimension1D: 8192,
+	maxTextureDimension2D: 8192,
+	maxTextureArrayLayers: 256,
+	maxBufferSize: 256 << 20,
+	maxStorageBufferBindingSize: 128 << 20,
+	maxComputeWorkgroupStorageSize: 16384,
+	maxColorAttachmentBytesPerSample: 32,
+	maxStorageBuffersPerShaderStage: 8,
+	maxStorageBuffersInVertexStage: 8,
+	maxStorageBuffersInFragmentStage: 8
+};
+async function isImmersiveXRSupported() {
+	if (typeof navigator === "undefined" || !navigator.xr) return false;
+	for (const mode of ["immersive-ar", "immersive-vr"]) try {
+		if (await navigator.xr.isSessionSupported(mode)) return true;
+	} catch {}
+	return false;
+}
+async function requestWebGPUAdapter(xrCompatible) {
+	if (typeof navigator === "undefined") return "missing";
+	const navWithGpu = navigator;
+	if (typeof navWithGpu.gpu?.requestAdapter !== "function") return "missing";
+	try {
+		return await navWithGpu.gpu.requestAdapter({
+			featureLevel: "compatibility",
+			xrCompatible
+		});
+	} catch {
+		return null;
+	}
+}
+function clampLimitsToAdapter(adapterLimits, requested) {
+	if (!adapterLimits || Object.keys(requested).length === 0) return void 0;
+	const supported = adapterLimits;
+	const limits = {};
+	for (const [name, request] of Object.entries(requested)) {
+		const available = supported[name];
+		if (typeof available !== "number") continue;
+		const lowerIsBetter = name.startsWith("min");
+		const value = request === "adapter" ? available : lowerIsBetter ? Math.max(request, available) : Math.min(request, available);
+		const specDefault = WEBGPU_SPEC_DEFAULT_LIMITS[name];
+		if (specDefault === void 0 || (lowerIsBetter ? value < specDefault : value > specDefault)) limits[name] = value;
+	}
+	return Object.keys(limits).length > 0 ? limits : void 0;
+}
+/**
+* Resolves `forceWebGL` and adapter-clamped `requiredLimits` for `Core.init()`
+* in a single `navigator.gpu.requestAdapter()` round-trip, requesting an
+* `xrCompatible` adapter only when immersive WebXR is supported on the device.
+*/
+async function resolveWebGPURendererSetup(options) {
+	if (options?.forceWebGL === true) return { forceWebGL: true };
+	const immersiveSupported = await isImmersiveXRSupported();
+	if (options?.forceWebGL === void 0 && immersiveSupported && typeof globalThis.XRGPUBinding === "undefined") return { forceWebGL: true };
+	const adapter = await requestWebGPUAdapter(immersiveSupported);
+	if (options?.forceWebGL === void 0 && immersiveSupported && adapter === null) return { forceWebGL: true };
+	return {
+		forceWebGL: false,
+		requiredLimits: adapter && adapter !== "missing" ? clampLimitsToAdapter(adapter.limits, {
+			...WEBGPU_RADIX_BASELINE_LIMITS,
+			...options?.requiredLimits
+		}) : void 0
+	};
+}
+/**
+* Forwards `xrManager.getFramebufferScaleFactor()` and `xrManager.getFoveation()`
+* into `XRGPUBinding.createProjectionLayer({ scaleFactor })` on a Three.js WebGPU
+* `XRManager` instance without mutating `globalThis.XRGPUBinding.prototype`.
+*
+* Three.js `0.186.0` passes `scaleFactor: this._framebufferScaleFactor` and
+* calls `this.setFoveation(this.getFoveation())` on its WebGL `XRProjectionLayer`
+* path, but omits both inside `XRManager._initWebGPUSession()`. Forwarding them
+* here ensures `options.setFramebufferScaleFactor(...)` and `foveationLevel`
+* configure the WebGPU XR projection layer consistently.
+*/
+function forwardWebGPUXRFramebufferScaleFactor(xrManager) {
+	const manager = xrManager;
+	if (typeof manager.getWebGPUBinding !== "function") return;
+	const originalGetWebGPUBinding = manager.getWebGPUBinding.bind(manager);
+	const patchedBindings = /* @__PURE__ */ new WeakSet();
+	manager.getWebGPUBinding = () => {
+		const binding = originalGetWebGPUBinding();
+		if (binding && typeof binding === "object" && typeof binding.createProjectionLayer === "function" && !patchedBindings.has(binding)) {
+			patchedBindings.add(binding);
+			const originalCreateProjectionLayer = binding.createProjectionLayer.bind(binding);
+			binding.createProjectionLayer = (init) => {
+				const scaleFactor = manager.getFramebufferScaleFactor?.();
+				const resolvedInit = typeof scaleFactor === "number" && Number.isFinite(scaleFactor) && scaleFactor > 0 && scaleFactor !== 1 && init?.scaleFactor === void 0 ? {
+					...init,
+					scaleFactor
+				} : init;
+				const layer = originalCreateProjectionLayer(resolvedInit);
+				const foveation = manager.getFoveation?.();
+				if (layer && typeof layer === "object" && typeof foveation === "number" && Number.isFinite(foveation) && layer.fixedFoveation == null) try {
+					layer.fixedFoveation = Math.min(1, Math.max(0, foveation));
+				} catch {}
+				return layer;
+			};
+		}
+		return binding;
+	};
+}
+//#endregion
+//#region src/core/Core.ts
+const EPSILON = 1e-9;
+const MAX_SCRIPT_INIT_PASSES = 16;
+function loadSimulatorModule() {
+	return import("./Simulator.js");
+}
+/**
+* Core is the central engine of the XR Blocks framework, acting as a
+* singleton manager for all XR subsystems. Its primary goal is to abstract
+* low-level WebXR and THREE.js details, providing a simplified and powerful API
+* for developers and AI agents to build interactive XR applications.
+*/
+var Core = class Core {
+	get currentFrame() {
+		return this._renderer?.xr.getFrame?.();
+	}
+	/**
+	* The WebGL, WebGPU, or Serializer renderer, created during {@link Core.init}.
+	* Reading it before `init()` has run returns `undefined` and logs a one-time warning.
+	*/
+	get renderer() {
+		if (!this._renderer) console.warn("xb.core.renderer is not available until xb.init() creates it. Access it in or after your Script's init() method.");
+		return this._renderer;
+	}
+	set renderer(renderer) {
+		this._renderer = renderer;
+	}
+	get isPaused() {
+		return this._isPaused;
+	}
+	get elapsedTime() {
+		return this.simulationTimer.getElapsedMs() / 1e3;
+	}
+	/** The active XR session's environment blend mode, or undefined outside XR. */
+	get environmentBlendMode() {
+		return this._environmentBlendMode;
+	}
+	/** Current state of this terminal Core lifetime. */
+	get lifecycle() {
+		return this.lifecycleState;
+	}
+	pause() {
+		this._isPaused = true;
+		this.simulationTimer.pause();
+	}
+	resume() {
+		this._isPaused = false;
+	}
+	stepFrame(dtMs = 16.67) {
+		if (this.isSteppingFrame) throw new Error("Core.stepFrame() cannot be called while already stepping.");
+		this.isSteppingFrame = true;
+		try {
+			const scaledDtMs = dtMs * this.timer.getTimescale();
+			this.simulationTimer.step(dtMs, this.timer.getTimescale());
+			this.manualStepTime += dtMs;
+			this.update(this.manualStepTime, void 0);
+			if (this.physics) {
+				this.manualPhysicsAccumulatorMs += scaledDtMs;
+				const physicsStepMs = this.physics.timestep * 1e3;
+				while (this.manualPhysicsAccumulatorMs >= physicsStepMs - EPSILON) {
+					this.physicsStep();
+					this.manualPhysicsAccumulatorMs = Math.max(0, this.manualPhysicsAccumulatorMs - physicsStepMs);
+				}
+			}
+		} finally {
+			this.isSteppingFrame = false;
+		}
+	}
+	/**
+	* Core is a singleton manager that manages all XR "blocks".
+	* It initializes core components and abstractions like the scene, camera,
+	* user, UI, AI, and input managers.
+	*/
+	constructor(simulatorLoader = loadSimulatorModule) {
+		this.screenshotSynthesizer = new ScreenshotSynthesizer();
+		this.waitFrame = new WaitFrame();
+		this.xrReferenceSpaceCache = new XRReferenceSpaceCache();
+		this.registry = new Registry();
+		this.timer = new THREE.Timer();
+		this.simulationTimer = new SimulationTimer();
+		this.input = new Input();
+		this.camera = new THREE.PerspectiveCamera();
+		this.scene = new THREE.Scene();
+		this.user = new User();
+		this.sound = new CoreSound();
+		this.xrSystemsGroup = new XRSystems();
+		this.renderSceneCallback = (cameraOverride) => this.renderScene(cameraOverride);
+		this.reticleOptions = new ReticleOptions();
+		this.reticlePresenter = new ReticlePresenter(this.reticleOptions, this.camera);
+		this.manualPhysicsAccumulatorMs = 0;
+		this.lifecycleState = "new";
+		this.world = new World();
+		this.context = new Context();
+		this.textureLoader = new THREE.TextureLoader();
+		this.webXRSettings = {};
+		this.shouldAutostartSimulator = false;
+		this.hasWarnedAboutInvalidFoveationLevel = false;
+		this.simulatorRunning = false;
+		this.onBeforeWebXRSessionStart = (event) => {
+			if (this.options?.framebufferScaleFactor === "native") {
+				const gpuBindingCtor = globalThis.XRGPUBinding;
+				if (isWebGPUBackendActive(this._renderer) && typeof gpuBindingCtor?.getNativeFramebufferScaleFactor === "function") this.renderer.xr.setFramebufferScaleFactor(gpuBindingCtor.getNativeFramebufferScaleFactor(event.session));
+				else if (typeof XRWebGLLayer !== "undefined") {
+					const maxScale = XRWebGLLayer.getNativeFramebufferScaleFactor(event.session);
+					this.renderer.xr.setFramebufferScaleFactor(maxScale);
+				}
+			}
+		};
+		this.onWebXRSessionStarted = (event) => {
+			this.onXRSessionStarted(event.session);
+		};
+		this.onWebXRUnsupported = () => {
+			if (!this.options.enableSimulator) return;
+			this.xrButton?.domElement.remove();
+			this.shouldAutostartSimulator = true;
+		};
+		this._isPaused = false;
+		this.isSteppingFrame = false;
+		this.manualStepTime = 0;
+		this.depth = new Depth();
+		this.ai = new AI();
+		this.scriptsManager = new ScriptsManager(async (script) => {
+			await callInitWithDependencyInjection(script, this.registry, this);
+			if (this.physics) await script.initPhysics(this.physics);
+		});
+		this.permissionsManager = new PermissionsManager();
+		this.update = (time, frame) => {
+			if (this._isPaused && !this.isSteppingFrame) return;
+			this.manualStepTime = Math.max(this.manualStepTime, time);
+			if (!this.isSteppingFrame) this.simulationTimer.update(time, this.timer.getTimescale());
+			this.timer.update(time);
+			const deltaSeconds = this.timer.getDelta();
+			if (this.simulatorRunning) this.simulator?.simulatorUpdate();
+			this.depth.update(frame);
+			if (this.deviceCamera?.isUsingXRCameraAccess) this.deviceCamera.updateXRCamera(frame);
+			if (this.lighting) this.lighting.update();
+			if (this.renderer.xr.isPresenting) this.renderer.xr.updateCamera(this.camera);
+			this.additiveDisplaySimulation?.update();
+			this.input.sampleSources();
+			this.scriptsManager.pruneDisconnectedScripts(this.scene);
+			this.waitFrame.onFrame();
+			this.scriptsManager.update(time, frame);
+			for (const controller of this.input.controllers) if (controller.userData.squeezing) this.scriptsManager.callSqueezing(controller);
+			this.scriptsManager.pruneDisconnectedScripts(this.scene);
+			const frameCamera = this.getFrameCamera();
+			this.uiRenderer.reconcile(deltaSeconds, frameCamera);
+			this.interaction.syncTouchCandidates(this.scriptsManager.directTouchCandidates);
+			this.scene.updateMatrixWorld();
+			this.interaction.update(this.input.getFrame(), deltaSeconds);
+			this.scriptsManager.syncScriptsWithScene(this.scene);
+			this.uiRenderer.present();
+			this.splats.sync();
+			this.renderSimulatorAndScene();
+			if (!isSerializerRenderer(this.renderer)) this.screenshotSynthesizer.onAfterRender(this.renderer, this.renderSceneCallback, this.deviceCamera);
+		};
+		this.physicsStep = () => {
+			if (this._isPaused && !this.isSteppingFrame) return;
+			this.physics.physicsStep();
+			this.scriptsManager.physicsStep();
+		};
+		this.startSimulator = async () => {
+			this.assertLifecycleActive("start the simulator");
+			if (this.simulatorRunning && this.simulator) return this.simulator;
+			if (this.startingSimulator) return this.startingSimulator;
+			this.xrButton?.setSimulatorStarting(true);
+			this.startingSimulator = (async () => {
+				const { Simulator } = await this.simulatorLoader();
+				this.assertLifecycleActive("load the simulator runtime");
+				const simulator = new Simulator(this.renderSceneCallback, this.renderer);
+				try {
+					this.xrSystemsGroup.add(simulator);
+					await this.scriptsManager.initScript(simulator);
+					this.assertLifecycleActive("finish simulator startup");
+					this.simulator = simulator;
+					this.registry.register(simulator);
+					this.onSimulatorStarted();
+					this.xrButton?.dispose();
+					this.xrButton = void 0;
+					return simulator;
+				} catch (error) {
+					simulator.removeFromParent();
+					try {
+						simulator.dispose();
+					} catch (cleanupError) {
+						console.error("Simulator cleanup failed after startup failed.", cleanupError);
+					}
+					throw error;
+				}
+			})();
+			try {
+				return await this.startingSimulator;
+			} finally {
+				this.startingSimulator = void 0;
+				this.xrButton?.setSimulatorStarting(false);
+			}
+		};
+		this.onXRSessionEnded = () => {
+			this.additiveDisplaySimulation?.onXRSessionEnded();
+			this._environmentBlendMode = void 0;
+			if (!this.isLifecycleActive()) return;
+			this.deviceCamera?.onXRSessionEnded();
+			this.scriptsManager.onXRSessionEnded();
+		};
+		this.onWindowResize = () => {
+			this.camera.aspect = window.innerWidth / window.innerHeight;
+			this.camera.updateProjectionMatrix();
+			this.renderer.setSize(window.innerWidth, window.innerHeight);
+		};
+		if (Core.instance) return Core.instance;
+		Core.instance = this;
+		this.simulatorLoader = simulatorLoader;
+		this.interaction = new Interaction({
+			callbacks: this.scriptsManager,
+			scene: this.scene,
+			camera: this.camera,
+			timer: this.timer,
+			reticle: this.reticlePresenter,
+			reticleOptions: this.reticleOptions
+		});
+		this.uiRenderer = new UIRenderer(this.interaction, void 0, (error, root) => this.scriptsManager.reportError(error, root, "UI renderer load"));
+		this.splats = new RadixSplatManager(this.scene, () => this._renderer, () => this.options?.splats ?? new SplatsOptions());
+		this.scriptsManager.beforeDispose = (script) => this.interaction.cancelObject(script, "removed");
+		this.scriptsManager.afterDispose = (script) => {
+			if (isUIElement(script)) this.uiRenderer.release(script);
+		};
+		this.scene.name = "XR Blocks Scene";
+		this.scene.add(this.xrSystemsGroup);
+		this.xrSystemsGroup.add(this.user, this.sound, this.world, this.context);
+		this.registry.register(this.registry);
+		this.registry.register(this);
+		this.registry.register(this.waitFrame);
+		this.registry.register(this.screenshotSynthesizer);
+		this.registry.register(this.xrReferenceSpaceCache);
+		this.registry.register(this.simulationTimer);
+		this.registry.register(this.scene);
+		this.registry.register(this.timer);
+		this.registry.register(this.input);
+		this.registry.register(this.user);
+		this.registry.register(this.interaction);
+		this.registry.register(this.sound);
+		this.registry.register(this.splats);
+		this.registry.register(this.scriptsManager);
+		this.registry.register(this.depth);
+		this.registry.register(this.world);
+		this.registry.register(this.context);
+		this.registry.register(this.xrSystemsGroup);
+	}
+	dispose() {
+		if (this.disposalPromise) return this.disposalPromise;
+		if (this.lifecycleState === "disposed") return Promise.resolve();
+		this.lifecycleState = "disposing";
+		this.disposalPromise = this.finishDisposal();
+		return this.disposalPromise;
+	}
+	async finishDisposal() {
+		let firstError;
+		const cleanups = [
+			() => {
+				this._environmentBlendMode = void 0;
+				this.additiveDisplaySimulation?.dispose();
+				this.additiveDisplaySimulation = void 0;
+			},
+			() => {
+				if (this.physicsInterval === void 0) return;
+				clearInterval(this.physicsInterval);
+				this.physicsInterval = void 0;
+			},
+			() => {
+				if (typeof this._renderer?.setAnimationLoop === "function") this._renderer.setAnimationLoop(null);
+			},
+			() => {
+				if (typeof window !== "undefined") window.removeEventListener("resize", this.onWindowResize);
+			},
+			() => {
+				const button = this.xrButton;
+				this.xrButton = void 0;
+				button?.dispose();
+			},
+			() => this.disposeWebXRSessionManager(),
+			async () => {
+				try {
+					await this.startingSimulator;
+				} catch {}
+			},
+			() => this.scriptsManager.dispose(),
+			() => {
+				this.simulatorRunning = false;
+			},
+			() => this.interaction.clear(),
+			() => this.uiRenderer.dispose(),
+			() => this.splats.dispose(),
+			() => this.input.dispose(),
+			() => this.depth.dispose(),
+			() => {
+				const lighting = this.lighting;
+				this.lighting = void 0;
+				lighting?.dispose();
+			},
+			() => {
+				const camera = this.deviceCamera;
+				this.deviceCamera = void 0;
+				camera?.dispose();
+			},
+			() => {
+				const effects = this.effects;
+				this.effects = void 0;
+				effects?.dispose();
+			},
+			() => {
+				const physics = this.physics;
+				this.physics = void 0;
+				physics?.dispose();
+			},
+			() => {
+				const renderer = this._renderer;
+				this._renderer = void 0;
+				if (typeof renderer?.dispose === "function") renderer.dispose();
+			},
+			() => {
+				this.rendererContainer?.remove();
+				this.rendererContainer = void 0;
+			}
+		];
+		for (const cleanup of cleanups) try {
+			await cleanup();
+		} catch (error) {
+			firstError ??= error;
+		}
+		this.lifecycleState = "disposed";
+		if (firstError !== void 0) throw firstError;
+	}
+	async disposeWebXRSessionManager() {
+		const manager = this.webXRSessionManager;
+		if (!manager) return;
+		this.webXRSessionManager = void 0;
+		this.registry.unregister(WebXRSessionManager);
+		manager.removeEventListener("beforesessionstart", this.onBeforeWebXRSessionStart);
+		manager.removeEventListener("sessionstart", this.onWebXRSessionStarted);
+		manager.removeEventListener("sessionend", this.onXRSessionEnded);
+		manager.removeEventListener("unsupported", this.onWebXRUnsupported);
+		await manager.dispose();
+	}
+	/**
+	* Initializes the Core system with a given set of options. This includes
+	* setting up the renderer, enabling features like controllers, depth
+	* sensing, and physics, and starting the render loop.
+	* @param options - Configuration options for the
+	* session.
+	*/
+	init(options = new Options()) {
+		if (this.lifecycleState === "initializing" || this.lifecycleState === "running") return this.initializationPromise;
+		if (this.lifecycleState === "disposing" || this.lifecycleState === "disposed") return Promise.reject(/* @__PURE__ */ new Error(`Core cannot initialize after disposal has ${this.lifecycleState === "disposing" ? "started" : "completed"}.`));
+		this.lifecycleState = "initializing";
+		this.initializationPromise = Promise.resolve().then(() => this.runInitialization(options));
+		return this.initializationPromise;
+	}
+	async runInitialization(options) {
+		try {
+			await this.initialize(options);
+		} catch (error) {
+			markDebugFailed(this, error);
+			if (this.lifecycleState === "initializing") try {
+				await this.dispose();
+			} catch (cleanupError) {
+				console.error("Core cleanup failed after initialization failed.", cleanupError);
+			}
+			throw error;
+		}
+		this.assertInitializing();
+		this.lifecycleState = "running";
+		markDebugReady(this);
+	}
+	async initialize(options) {
+		loadingSpinnerManager.showSpinner();
+		this.registry.register(options, Options);
+		this.registry.register(options.depth, DepthOptions);
+		this.registry.register(options.simulator, SimulatorOptions);
+		this.registry.register(options.world, WorldOptions);
+		this.registry.register(options.context, ContextOptions);
+		this.registry.register(options.context.scene, SceneOptions);
+		this.registry.register(options.world.meshes, MeshDetectionOptions);
+		this.registry.register(options.ai, AIOptions);
+		this.registry.register(options.sound, SoundOptions);
+		this.registry.register(options.splats, SplatsOptions);
+		this.registry.register(options.gestures, GestureRecognitionOptions);
+		this.registry.register(options.headGestures, HeadGestureRecognitionOptions);
+		this.registry.register(options.strokes, StrokeRecognitionOptions);
+		if (options.transition.enabled) {
+			this.transition = new XRTransition();
+			this.xrSystemsGroup.add(this.transition);
+			this.registry.register(this.transition);
+		}
+		const aspect = typeof window !== "undefined" && window.innerHeight > 0 ? window.innerWidth / window.innerHeight : 1;
+		this.camera.copy(new THREE.PerspectiveCamera(options.camera.fov, aspect, options.camera.near, options.camera.far));
+		this.registry.register(this.camera, THREE.Camera);
+		this.registry.register(this.camera, THREE.PerspectiveCamera);
+		if (options.rendererBackend === "serializer" || isSplitEngineEnvironment()) {
+			this.renderer = await resolveSerializerRenderer(options.serializer);
+			this.assertInitializing();
+			this.renderer.xr.enabled = true;
+		} else if (options.rendererBackend === "webgpu") {
+			const { WebGPURenderer } = await import("three/webgpu");
+			this.assertInitializing();
+			const { forceWebGL, requiredLimits } = await resolveWebGPURendererSetup(options.webgpuOptions);
+			this.assertInitializing();
+			if (forceWebGL && options.webgpuOptions?.forceWebGL === void 0) console.info("WebXR with WebGPU is unavailable; WebGPURenderer will use its WebGL backend.");
+			this.renderer = new WebGPURenderer({
+				canvas: options.canvas,
+				antialias: options.antialias,
+				stencil: options.stencil,
+				alpha: true,
+				logarithmicDepthBuffer: options.logarithmicDepthBuffer,
+				forceWebGL,
+				...requiredLimits ? { requiredLimits } : {}
+			});
+			this.renderer.xr.enabled = true;
+			forwardWebGPUXRFramebufferScaleFactor(this.renderer.xr);
+			await this.renderer.init();
+			this.assertInitializing();
+		} else {
+			this.renderer = new THREE.WebGLRenderer({
+				canvas: options.canvas,
+				antialias: options.antialias,
+				stencil: options.stencil,
+				alpha: true,
+				logarithmicDepthBuffer: options.logarithmicDepthBuffer
+			});
+			this.renderer.xr.enabled = true;
+		}
+		if (isWebGPURenderer(this.renderer) || isSerializerRenderer(this.renderer)) {
+			const { applyWebGPUReticleMaterial } = await import("./ReticleWebGPUMaterial.js");
+			this.assertInitializing();
+			this.input.setReticleConfigurer(applyWebGPUReticleMaterial);
+			const { setWebGPUUIMaterialLoader } = await import("./PanelMaterialFactory2.js");
+			this.assertInitializing();
+			setWebGPUUIMaterialLoader(() => import("./WebGPUUIMaterials.js"));
+			if (options.hands.enabled && options.hands.visualization && options.hands.visualizeMeshes && options.hands.mesh.style === "outline") {
+				const { createWebGPUHandMeshMaterials } = await import("./HandMeshWebGPUMaterials.js");
+				this.assertInitializing();
+				this.input.setHandMaterialFactory(createWebGPUHandMeshMaterials);
+			}
+		}
+		if (typeof window !== "undefined") {
+			this.renderer.setPixelRatio(window.devicePixelRatio);
+			this.renderer.setSize(window.innerWidth, window.innerHeight);
+		}
+		if ("getDepthSensingMesh" in this.renderer.xr) this.renderer.xr.getDepthSensingMesh = function() {
+			return null;
+		};
+		this.registry.register(this.renderer);
+		this.registry.register(new RendererHolder(this.renderer));
+		this.renderer.xr.setReferenceSpaceType(options.referenceSpaceType);
+		if (typeof options.framebufferScaleFactor === "number") this.renderer.xr.setFramebufferScaleFactor?.(options.framebufferScaleFactor);
+		if (typeof window !== "undefined") window.addEventListener("resize", this.onWindowResize);
+		if (!options.canvas && this.renderer.domElement && typeof document !== "undefined") {
+			this.rendererContainer = document.createElement("div");
+			document.body.appendChild(this.rendererContainer);
+			this.rendererContainer.appendChild(this.renderer.domElement);
+		}
+		this.options = options;
+		this.additiveDisplaySimulation = new AdditiveDisplaySimulation(this.scene, this.camera, options);
+		this.applyReticleOptions(options);
+		this.scriptsManager.catchExceptions = options.catchScriptExceptions;
+		this.interaction.setLongSelectDuration(options.interaction.longSelectDuration);
+		this.interaction.setRaycastMode(options.interaction.raycastMode);
+		this.input.init({
+			systemsGroup: this.xrSystemsGroup,
+			options,
+			renderer: this.renderer
+		});
+		if (options.controllers.enabled) {
+			this.input.bindSqueezeStart(this.scriptsManager.callSqueezeStart);
+			this.input.bindSqueezeEnd(this.scriptsManager.callSqueezeEnd);
+			this.input.bindSqueeze(this.scriptsManager.callSqueeze);
+			this.input.bindKeyDown(this.scriptsManager.callKeyDown);
+			this.input.bindKeyUp(this.scriptsManager.callKeyUp);
+		}
+		if (options.deviceCamera?.enabled) {
+			this.deviceCamera = new XRDeviceCamera(options.deviceCamera);
+			if (!isSerializerRenderer(this.renderer)) this.deviceCamera.setRenderer(this.renderer);
+			this.registry.register(this.deviceCamera);
+			this.context.setDeviceCamera(this.deviceCamera);
+		}
+		const webXRRequiredFeatures = options.webxrRequiredFeatures;
+		const webXROptionalFeatures = options.webxrOptionalFeatures;
+		if (!webXROptionalFeatures.includes(options.referenceSpaceType)) webXROptionalFeatures.push(options.referenceSpaceType);
+		if (isWebGPUBackendActive(this.renderer) && !webXROptionalFeatures.includes("webgpu")) webXROptionalFeatures.push("webgpu");
+		if (options.deviceCamera?.enabled) webXROptionalFeatures.push("camera-access");
+		this.webXRSettings.requiredFeatures = webXRRequiredFeatures;
+		this.webXRSettings.optionalFeatures = webXROptionalFeatures;
+		if (options.depth.enabled) {
+			webXRRequiredFeatures.push("depth-sensing");
+			webXRRequiredFeatures.push("local-floor");
+			this.webXRSettings.depthSensing = {
+				usagePreference: options.depth.usagePreference,
+				dataFormatPreference: options.depth.dataFormatPreference,
+				depthTypeRequest: options.depth.depthTypeRequest,
+				matchDepthView: options.depth.matchDepthView
+			};
+			await this.depth.init(this.camera, options.depth, this.renderer, this.registry, this.scene);
+			this.assertInitializing();
+			if (this.depth.depthMesh) this.depth.depthMesh.xb = {
+				...this.depth.depthMesh.xb,
+				pointerEvents: options.reticles.projectOnDepthMesh ? "auto" : "none",
+				reticleMode: "surface"
+			};
+		}
+		if (options.hands.enabled) {
+			webXROptionalFeatures.push("hand-tracking");
+			this.user.hands = new Hands(this.input.hands);
+			if (options.gestures.enabled) {
+				this.poseEstimation = options.gestures.poseEstimator;
+				this.gestureRecognition = new GestureRecognition();
+				this.xrSystemsGroup.add(this.gestureRecognition);
+				this.registry.register(this.poseEstimation);
+				this.registry.register(this.gestureRecognition);
+			}
+		}
+		if (options.world.planes.enabled) webXROptionalFeatures.push("plane-detection");
+		if (options.world.meshes.enabled) webXROptionalFeatures.push("mesh-detection");
+		if (options.layers.enabled) webXROptionalFeatures.push("layers");
+		if (options.world.anchors.enabled) webXROptionalFeatures.push("anchors");
+		if (options.lighting.enabled) {
+			webXROptionalFeatures.push("light-estimation");
+			this.lighting = new Lighting();
+			this.lighting.init(options.lighting, this.renderer, this.scene, this.depth);
+		}
+		if (options.physics && options.physics.RAPIER) {
+			this.physics = new Physics();
+			this.registry.register(this.physics);
+			await this.physics.init({ physicsOptions: options.physics });
+			this.assertInitializing();
+			if (options.depth.enabled) this.depth.depthMesh?.initRapierPhysics(this.physics.RAPIER, this.physics.blendedWorld);
+		}
+		this.shouldAutostartSimulator = this.options.xrButton.alwaysAutostartSimulator;
+		if (!isSerializerRenderer(this.renderer)) {
+			this.webXRSessionManager = new WebXRSessionManager(this.renderer, this.webXRSettings, options.xrSessionMode, options.fallbackToVR);
+			this.registry.register(this.webXRSessionManager, WebXRSessionManager);
+			this.webXRSessionManager.addEventListener("beforesessionstart", this.onBeforeWebXRSessionStart);
+			this.webXRSessionManager.addEventListener("sessionstart", this.onWebXRSessionStarted);
+			this.webXRSessionManager.addEventListener("sessionend", this.onXRSessionEnded);
+			if (!this.shouldAutostartSimulator && options.xrButton.enabled) {
+				this.xrButton = new XRButton(this.webXRSessionManager, this.permissionsManager, options.xrButton?.appTitle, options.xrButton?.appDescription, options.xrButton?.startText, options.xrButton?.endText, options.xrButton?.invalidText, options.xrButton?.startSimulatorText, options.xrButton?.showEnterSimulatorButton, this.startSimulator, options.permissions);
+				document.body.appendChild(this.xrButton.domElement);
+			}
+			this.webXRSessionManager.addEventListener("unsupported", this.onWebXRUnsupported);
+			await this.webXRSessionManager.initialize();
+			this.assertInitializing();
+		}
+		if (options.usePostprocessing && !isSerializerRenderer(this.renderer)) this.effects = new XREffects(this.renderer, this.scene, this.timer);
+		if (options.ai.enabled) {
+			this.registry.register(this.ai);
+			this.xrSystemsGroup.add(this.ai);
+			await this.scriptsManager.initScript(this.ai, { includeDescendants: false });
+			this.assertInitializing();
+		}
+		await Promise.all([this.uiRenderer.initialize(this.scene, this.renderer), this.initializeInitialScripts()]);
+		this.assertInitializing();
+		if (isSerializerRenderer(this.renderer) && this.renderer.xr.isPresenting) await this.onXRSessionStarted(this.renderer.xr.getSession?.() ?? void 0);
+		this.uiRenderer.reconcile(0, this.camera);
+		this.uiRenderer.present();
+		this.renderer.setAnimationLoop(this.update);
+		if (this.physics) this.physicsInterval = setInterval(this.physicsStep, 1e3 * this.physics.timestep);
+		if (this.options.reticles.enabled) this.input.addReticles();
+		if (this.shouldAutostartSimulator) {
+			await this.startSimulator();
+			this.assertInitializing();
+		}
+		if (!loadingSpinnerManager.isLoading) loadingSpinnerManager.hideSpinner();
+	}
+	/**
+	* Initializes core engine system scripts before application scripts, then
+	* synchronizes the scene until scripts added during `init()` also settle
+	* before the first update frame runs.
+	*/
+	async initializeInitialScripts() {
+		await this.initializeCoreScripts();
+		await this.syncInitialScripts();
+	}
+	async initializeCoreScripts() {
+		const coreScripts = [
+			this.user,
+			this.sound,
+			this.world,
+			this.context
+		];
+		if (this.transition) coreScripts.push(this.transition);
+		if (this.input.headGestures) coreScripts.push(this.input.headGestures);
+		await Promise.allSettled(coreScripts.map((script) => this.scriptsManager.initScript(script, { includeDescendants: false })));
+		this.assertInitializing();
+		if (this.gestureRecognition) {
+			await Promise.allSettled([this.scriptsManager.initScript(this.gestureRecognition, { includeDescendants: false })]);
+			this.assertInitializing();
+		}
+	}
+	/**
+	* Synchronizes and initializes scripts until no additional scripts are
+	* discovered, so children added during a parent's `init()` are ready before
+	* the first update frame runs.
+	*/
+	async syncInitialScripts() {
+		for (let pass = 0; pass < MAX_SCRIPT_INIT_PASSES; pass++) {
+			const settled = await this.scriptsManager.syncScriptsWithScene(this.scene);
+			this.assertInitializing();
+			if (settled.length === 0) return;
+		}
+		console.warn(`Script initialization did not settle after ${MAX_SCRIPT_INIT_PASSES} passes; continuing startup.`);
+	}
+	/**
+	* Shares one reticle options object between the app and the reticle
+	* presenter, so options set before init and changed later both apply.
+	*/
+	applyReticleOptions(options) {
+		Object.assign(this.reticleOptions, options.reticles);
+		options.reticles = this.reticleOptions;
+	}
+	/**
+	* Lifecycle callback executed when an XR session starts. Notifies all active
+	* scripts.
+	* @param session - The newly started WebXR session.
+	*/
+	async onXRSessionStarted(session) {
+		if (!this.isLifecycleActive()) return;
+		this._environmentBlendMode = session?.environmentBlendMode;
+		if (session) this.applyXRSessionRenderingOptions(session);
+		if (session?.enabledFeatures?.includes("webgpu")) console.debug("WebXR session is using WebGPU");
+		if (session) this.xrReferenceSpaceCache.onXRSessionStart(session);
+		if (this.options.deviceCamera?.enabled) {
+			await this.deviceCamera.init();
+			if (!this.isLifecycleActive()) return;
+		}
+		this.scriptsManager.onXRSessionStarted(session);
+		if (session) this.additiveDisplaySimulation?.onXRSessionStarted(session);
+	}
+	applyXRSessionRenderingOptions(session) {
+		const { foveationLevel, targetFrameRate } = this.options;
+		if (foveationLevel !== void 0 && Number.isFinite(foveationLevel)) {
+			if ("setFoveation" in this.renderer.xr) this.renderer.xr.setFoveation(Math.max(0, Math.min(1, foveationLevel)));
+		} else if (foveationLevel !== void 0 && !this.hasWarnedAboutInvalidFoveationLevel) {
+			this.hasWarnedAboutInvalidFoveationLevel = true;
+			console.warn("Ignoring non-finite WebXR foveation level.");
+		}
+		if (targetFrameRate === void 0) return;
+		const { supportedFrameRates } = session;
+		if (!supportedFrameRates) return;
+		const normalizedFrameRate = Math.fround(targetFrameRate);
+		if (!supportedFrameRates.includes(normalizedFrameRate)) {
+			console.warn(`Requested WebXR target frame rate ${targetFrameRate} is not supported. Supported frame rates: ${supportedFrameRates.join(", ")}.`);
+			return;
+		}
+		if (typeof session.updateTargetFrameRate !== "function") return;
+		const warnOnFrameRateError = (error) => {
+			console.warn("Unable to set the WebXR session target frame rate.", error);
+		};
+		try {
+			session.updateTargetFrameRate(normalizedFrameRate).catch(warnOnFrameRateError);
+		} catch (error) {
+			warnOnFrameRateError(error);
+		}
+	}
+	isLifecycleActive() {
+		return this.lifecycleState === "initializing" || this.lifecycleState === "running";
+	}
+	assertInitializing() {
+		if (this.lifecycleState === "initializing") return;
+		throw new Error(`Core initialization stopped because Core is ${this.lifecycleState}.`);
+	}
+	assertLifecycleActive(operation) {
+		if (this.isLifecycleActive()) return;
+		throw new Error(`Core cannot ${operation} while it is ${this.lifecycleState}.`);
+	}
+	/**
+	* Lifecycle callback executed when the desktop simulator starts. Notifies
+	* all active scripts.
+	*/
+	onSimulatorStarted() {
+		this.simulatorRunning = true;
+		this.scriptsManager.onSimulatorStarted();
+		if (this.lighting) this.lighting.simulatorRunning = true;
+	}
+	renderSimulatorAndScene() {
+		if (this.simulatorRunning && this.simulator) this.simulator.renderFrame();
+		else this.renderScene();
+	}
+	getFrameCamera() {
+		if (!this.simulatorRunning || !this.simulator) return this.camera;
+		return this.simulator.getRenderCamera() ?? this.camera;
+	}
+	renderScene(cameraOverride) {
+		const camera = cameraOverride ?? this.camera;
+		if (this.renderSceneOverride) this.renderSceneOverride(this.renderer, this.scene, camera);
+		else if (this.effects) this.effects.render(camera);
+		else this.renderer.render(this.scene, camera);
 	}
 };
 //#endregion
@@ -15963,22 +23028,6 @@ const RIGHT_HAND_NEUTRAL = [
 ];
 //#endregion
 //#region src/simulator/handPoses/HandPoseFK.ts
-/**
-* SimulatorHandPoseRotations are authored as standardized biomechanical hand angles
-*
-* Long fingers:
-* - x: flexion toward the palm; negative x extends away from the palm.
-* - y: abduction away from the middle-finger axis; negative y adducts toward it.
-* - z: axial radial roll toward the thumb; negative z rolls away from the thumb.
-*
-* Middle finger:
-* - y: radial deviation toward index/thumb; negative y is ulnar deviation.
-*
-* Thumb:
-* - x: flexion across the palm; negative x extends/repositions.
-* - y: palmar abduction away from the palm; negative y adducts back.
-* - z: opposition/internal roll into the hand; negative z repositions away.
-*/
 const HAND_JOINT_PARENT = {
 	"thumb-metacarpal": "wrist",
 	"thumb-phalanx-proximal": "thumb-metacarpal",
@@ -16005,6 +23054,8 @@ const HAND_JOINT_PARENT = {
 	"pinky-finger-phalanx-distal": "pinky-finger-phalanx-intermediate",
 	"pinky-finger-tip": "pinky-finger-phalanx-distal"
 };
+const HAND_JOINT_CHILD = {};
+for (const [child, parent] of Object.entries(HAND_JOINT_PARENT)) if (parent !== "wrist") HAND_JOINT_CHILD[parent] = child;
 function createRestJoints(joints) {
 	const restJoints = /* @__PURE__ */ new Map();
 	HAND_JOINT_NAMES.forEach((jointName, index) => {
@@ -16016,6 +23067,7 @@ function createRestJoints(joints) {
 			restJoints.set(jointName, {
 				position,
 				rotation,
+				controlToBone: new THREE.Quaternion(),
 				localOffset: position.clone(),
 				localRotation: rotation.clone()
 			});
@@ -16028,10 +23080,30 @@ function createRestJoints(joints) {
 		restJoints.set(jointName, {
 			position,
 			rotation,
+			controlToBone: new THREE.Quaternion(),
 			localOffset,
 			localRotation
 		});
 	});
+	const wrist = restJoints.get("wrist").position;
+	const middle = restJoints.get("middle-finger-phalanx-proximal").position;
+	const index = restJoints.get("index-finger-phalanx-proximal").position;
+	const pinky = restJoints.get("pinky-finger-phalanx-proximal").position;
+	const forward = middle.clone().sub(wrist).normalize();
+	const radial = index.clone().sub(pinky).normalize();
+	const palmarNormal = new THREE.Vector3().crossVectors(forward, radial).normalize();
+	if (joints === RIGHT_HAND_NEUTRAL) palmarNormal.negate();
+	for (const [jointName, joint] of restJoints) {
+		const childName = HAND_JOINT_CHILD[jointName];
+		const boneInverse = joint.rotation.clone().normalize().invert();
+		const direction = childName ? restJoints.get(childName).localOffset.clone().normalize() : (jointName === "wrist" ? forward.clone() : joint.position.clone().sub(restJoints.get(HAND_JOINT_PARENT[jointName]).position)).applyQuaternion(boneInverse).normalize();
+		const isThumb = jointName.startsWith("thumb-");
+		const bendToward = (jointName === "thumb-metacarpal" ? middle.clone().sub(joint.position) : isThumb ? new THREE.Vector3(0, -1, 0).applyQuaternion(joint.rotation.clone().normalize()) : palmarNormal.clone()).applyQuaternion(boneInverse);
+		const x = new THREE.Vector3().crossVectors(direction, bendToward).normalize();
+		const z = direction.clone().negate();
+		const y = new THREE.Vector3().crossVectors(z, x).normalize();
+		joint.controlToBone.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+	}
 	return restJoints;
 }
 const LEFT_REST_JOINTS = createRestJoints(LEFT_HAND_NEUTRAL);
@@ -16054,40 +23126,32 @@ function applySimulatorHandPoseRotationConstraints(rotations) {
 	}
 	return constrainedRotations;
 }
-function getRawFKRotation(jointName, rotation = [
+function getControlAngles(handedness, jointName, rotation) {
+	const mirror = handedness === 1 ? -1 : 1;
+	const spread = jointName.startsWith("ring-") || jointName.startsWith("pinky-") ? -1 : 1;
+	const axial = jointName.startsWith("thumb-") ? -1 : 1;
+	return [
+		rotation[0],
+		rotation[1] * mirror * spread,
+		rotation[2] * mirror * axial
+	];
+}
+function getOffsetRotation(handedness, jointName, restJoint, rotation = [
 	0,
 	0,
 	0
 ]) {
-	const [x, y, z] = rotation;
-	if (jointName === "thumb-metacarpal") return [
-		y,
-		x,
-		-z
-	];
-	if (jointName.startsWith("thumb-")) return [
-		-x,
-		-y,
-		-z
-	];
-	if (jointName.startsWith("index-finger-") || jointName.startsWith("middle-finger-")) return [
-		-x,
-		-y,
-		z
-	];
-	return [
-		-x,
-		y,
-		z
-	];
+	const [x, y, z] = getControlAngles(handedness, jointName, rotation);
+	return restJoint.controlToBone.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, "XYZ"))).multiply(restJoint.controlToBone.clone().invert());
 }
-function getHandednessRotation(handedness, rotation) {
-	if (handedness !== 1) return rotation;
-	return [
-		rotation[0],
-		-rotation[1],
-		-rotation[2]
-	];
+function getControlRotation(handedness, jointName, restJoint, offset) {
+	const rotation = restJoint.controlToBone.clone().invert().multiply(offset.clone().normalize()).multiply(restJoint.controlToBone);
+	const euler = new THREE.Euler().setFromQuaternion(rotation, "XYZ");
+	return getControlAngles(handedness, jointName, [
+		euler.x,
+		euler.y,
+		euler.z
+	]);
 }
 function resolveHandPoseRotations(handedness, restJoints, rotations, applyConstraints = false) {
 	const finalPositions = /* @__PURE__ */ new Map();
@@ -16096,8 +23160,7 @@ function resolveHandPoseRotations(handedness, restJoints, rotations, applyConstr
 	const resolvedRotations = applyConstraints ? applySimulatorHandPoseRotationConstraints(rotations) : rotations;
 	for (const jointName of HAND_JOINT_NAMES) {
 		const restJoint = restJoints.get(jointName);
-		const rotation = getHandednessRotation(handedness, getRawFKRotation(jointName, resolvedRotations[jointName]));
-		const offsetRotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(rotation[0], rotation[1], rotation[2], "XYZ"));
+		const offsetRotation = getOffsetRotation(handedness, jointName, restJoint, resolvedRotations[jointName]);
 		const parentName = HAND_JOINT_PARENT[jointName];
 		if (!parentName) {
 			const finalPosition = restJoint.position.clone();
@@ -16164,15 +23227,7 @@ function resolveSimulatorRotationsFromKeypoints(handedness, joints, applyConstra
 	const offsetRotationWristBasis = getPalmBasis(positions.get("wrist"), positions.get("index-finger-metacarpal"), positions.get("middle-finger-metacarpal")).clone().multiply(Q_rest.clone().invert());
 	const Q_wrist = offsetRotationWristBasis.clone().multiply(restWrist.rotation);
 	finalRotations.set("wrist", Q_wrist);
-	const offsetRotationWrist = restWrist.rotation.clone().invert().multiply(offsetRotationWristBasis).multiply(restWrist.rotation);
-	const eulerWrist = new THREE.Euler().setFromQuaternion(offsetRotationWrist, "XYZ");
-	computedRotations["wrist"] = getRawFKRotation("wrist", getHandednessRotation(handedness, [
-		eulerWrist.x,
-		eulerWrist.y,
-		eulerWrist.z
-	]));
-	const HAND_JOINT_CHILD = {};
-	for (const [child, parent] of Object.entries(HAND_JOINT_PARENT)) if (parent !== "wrist") HAND_JOINT_CHILD[parent] = child;
+	computedRotations.wrist = getControlRotation(handedness, "wrist", restWrist, restWrist.rotation.clone().invert().multiply(offsetRotationWristBasis).multiply(restWrist.rotation));
 	for (const jointName of HAND_JOINT_NAMES) {
 		if (jointName === "wrist" || jointName.endsWith("-tip")) continue;
 		const parentName = HAND_JOINT_PARENT[jointName];
@@ -16188,16 +23243,10 @@ function resolveSimulatorRotationsFromKeypoints(handedness, joints, applyConstra
 		const lenSq = v_actual.lengthSq();
 		const offsetRotation = new THREE.Quaternion();
 		if (lenSq > 1e-8) offsetRotation.setFromUnitVectors(v_rest.clone().normalize(), v_target.clone().normalize());
-		const euler = new THREE.Euler().setFromQuaternion(offsetRotation, "XYZ");
-		const biomechanical = getRawFKRotation(jointName, getHandednessRotation(handedness, [
-			euler.x,
-			euler.y,
-			euler.z
-		]));
+		const biomechanical = getControlRotation(handedness, jointName, restJoint, offsetRotation);
 		const finalBiomechanical = (applyConstraints ? applySimulatorHandPoseRotationConstraints({ [jointName]: biomechanical }) : { [jointName]: biomechanical })[jointName];
 		computedRotations[jointName] = finalBiomechanical;
-		const rotation = getHandednessRotation(handedness, getRawFKRotation(jointName, finalBiomechanical));
-		const finalOffsetRotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(rotation[0], rotation[1], rotation[2], "XYZ"));
+		const finalOffsetRotation = getOffsetRotation(handedness, jointName, restJoint, finalBiomechanical);
 		finalRotations.set(jointName, R_base.clone().multiply(finalOffsetRotation));
 	}
 	return computedRotations;
@@ -16309,19 +23358,19 @@ const SIMULATOR_HAND_POSE_ROTATIONS = Object.freeze({
 	},
 	["relaxed"]: {
 		wrist: [
-			.066528,
-			.199494,
-			.406252
+			.023435826,
+			-.204898022,
+			.40402807
 		],
 		"thumb-metacarpal": [
-			.288969,
-			-.421561,
-			.566077
+			.13733044,
+			.482369041,
+			.666948209
 		],
 		"thumb-phalanx-proximal": [
-			.314159,
-			0,
-			0
+			.314156824,
+			-203608e-9,
+			.001124556
 		],
 		"thumb-phalanx-distal": [
 			0,
@@ -16334,19 +23383,19 @@ const SIMULATOR_HAND_POSE_ROTATIONS = Object.freeze({
 			0
 		],
 		"index-finger-phalanx-proximal": [
-			.436331,
-			0,
-			0
+			.435308005,
+			-.03076167,
+			.009261668
 		],
 		"index-finger-phalanx-intermediate": [
-			.57596,
-			0,
-			0
+			.57449658,
+			-.043157011,
+			.007135506
 		],
 		"index-finger-phalanx-distal": [
-			.226891,
-			0,
-			0
+			.225975483,
+			-.020537012,
+			.002124784
 		],
 		"middle-finger-metacarpal": [
 			0,
@@ -16354,19 +23403,19 @@ const SIMULATOR_HAND_POSE_ROTATIONS = Object.freeze({
 			0
 		],
 		"middle-finger-phalanx-proximal": [
-			.157079,
-			0,
-			0
+			.157077798,
+			-1692e-7,
+			-578189e-9
 		],
 		"middle-finger-phalanx-intermediate": [
-			.610866,
-			0,
-			0
+			.610844111,
+			.003405925,
+			-.005216088
 		],
 		"middle-finger-phalanx-distal": [
-			.2618,
-			0,
-			0
+			.261790146,
+			.002257152,
+			-72474e-8
 		],
 		"ring-finger-metacarpal": [
 			0,
@@ -16379,14 +23428,14 @@ const SIMULATOR_HAND_POSE_ROTATIONS = Object.freeze({
 			0
 		],
 		"ring-finger-phalanx-intermediate": [
-			.610866,
-			0,
-			0
+			.608790003,
+			-.05360313,
+			-.021698524
 		],
 		"ring-finger-phalanx-distal": [
-			.261799,
-			0,
-			0
+			.261095698,
+			-.01939209,
+			-.002011452
 		],
 		"pinky-finger-metacarpal": [
 			0,
@@ -16399,178 +23448,178 @@ const SIMULATOR_HAND_POSE_ROTATIONS = Object.freeze({
 			0
 		],
 		"pinky-finger-phalanx-intermediate": [
-			.506145,
-			0,
-			0
+			.503801536,
+			-.050880754,
+			-.013994452
 		],
 		"pinky-finger-phalanx-distal": [
-			.261799,
-			0,
-			0
+			.261192779,
+			-.002384658,
+			-.018012793
 		]
 	},
 	["pinching"]: {
 		wrist: [
-			.066528,
-			.199494,
-			.406252
+			.023435826,
+			-.204898022,
+			.40402807
 		],
 		"thumb-metacarpal": [
-			.672677,
-			-.541947,
-			.45959
+			.56067049,
+			.663265762,
+			.84602435
 		],
 		"thumb-phalanx-proximal": [
-			.428777,
-			-.042223,
-			-.002288
+			.428738117,
+			-.042526352,
+			-.001706367
 		],
 		"thumb-phalanx-distal": [
-			-.185089,
-			-.007076,
-			-.003675
+			-.185148452,
+			-.006728212,
+			-579251e-9
 		],
 		"index-finger-metacarpal": [
-			.005858,
-			-129e-6,
-			663e-6
+			.005844894,
+			-394149e-9,
+			674753e-9
 		],
 		"index-finger-phalanx-proximal": [
-			.959931,
-			.11827,
-			-.091682
+			.963714458,
+			.061869242,
+			-.052973163
 		],
 		"index-finger-phalanx-intermediate": [
-			.692695,
-			662e-6,
-			-369e-6
+			.691131713,
+			-.050339332,
+			.011154137
 		],
 		"index-finger-phalanx-distal": [
-			.033553,
-			-104e-6,
-			-203e-6
+			.033402892,
+			-.003170754,
+			-17807e-8
 		],
 		"middle-finger-metacarpal": [
-			.004162,
-			12e-6,
-			-.00278
+			.004111504,
+			-685064e-9,
+			-.002769309
 		],
 		"middle-finger-phalanx-proximal": [
-			.151863,
-			.088683,
-			.002485
+			.151972029,
+			.088506665,
+			.00238241
 		],
 		"middle-finger-phalanx-intermediate": [
-			.715085,
-			293e-6,
-			308e-6
+			.715062764,
+			.003934076,
+			-.005959683
 		],
 		"middle-finger-phalanx-distal": [
-			.173078,
-			-105e-6,
-			-133e-6
+			.173071946,
+			.001403754,
+			-541463e-9
 		],
 		"ring-finger-metacarpal": [
-			.001171,
-			302e-6,
-			-.007015
+			.001045574,
+			658582e-9,
+			-.007010233
 		],
 		"ring-finger-phalanx-proximal": [
-			-.037672,
-			-.115556,
-			.033333
+			-.047900114,
+			-.112344941,
+			.031508799
 		],
 		"ring-finger-phalanx-intermediate": [
-			.690004,
-			-103e-6,
-			208e-6
+			.687842526,
+			-.059379785,
+			-.026561091
 		],
 		"ring-finger-phalanx-distal": [
-			.234816,
-			-133e-6,
-			76e-6
+			.234169824,
+			-.01756171,
+			-.001500687
 		],
 		"pinky-finger-metacarpal": [
-			-.002313,
-			835e-6,
-			-.011248
+			-.002468556,
+			174945e-9,
+			-.011243819
 		],
 		"pinky-finger-phalanx-proximal": [
-			.008876,
-			-.107748,
-			.030917
+			-.004412946,
+			-.109303894,
+			.026827199
 		],
 		"pinky-finger-phalanx-intermediate": [
-			.527087,
-			-118e-6,
-			211e-6
+			.524675098,
+			-.052895947,
+			-.014898303
 		],
 		"pinky-finger-phalanx-distal": [
-			.279492,
-			126e-6,
-			26e-6
+			.278847655,
+			-.002249864,
+			-.019214582
 		]
 	},
 	["fist"]: {
 		wrist: [
-			.718906,
-			-.420664,
-			.506276
+			.770839634,
+			.289364003,
+			.549294547
 		],
 		"thumb-metacarpal": [
-			.501474,
-			-.295042,
-			.551349
+			.399637183,
+			.434887979,
+			.71090872
 		],
 		"thumb-phalanx-proximal": [
-			.457195,
-			-.17737,
-			.299589
+			.455175732,
+			-.184082474,
+			.297568925
 		],
 		"thumb-phalanx-distal": [
-			.050138,
-			.061422,
-			-.365074
+			.039442012,
+			.081713207,
+			-.362366612
 		],
 		"index-finger-metacarpal": [
-			.16857,
-			.00471,
-			0
+			.168519465,
+			-.006271119,
+			68114e-9
 		],
 		"index-finger-phalanx-proximal": [
-			1.466077,
-			0,
-			0
+			1.465800736,
+			-.068700786,
+			.071828899
 		],
 		"index-finger-phalanx-intermediate": [
-			1.413682,
-			-.001122,
-			132e-6
+			1.413027696,
+			-.084665283,
+			.055255142
 		],
 		"index-finger-phalanx-distal": [
-			1.256637,
-			-368e-6,
-			0
+			1.255378831,
+			-.087824375,
+			.062178657
 		],
 		"middle-finger-metacarpal": [
-			.060684,
-			.007245,
-			0
+			.061113163,
+			-416617e-9,
+			-159717e-9
 		],
 		"middle-finger-phalanx-proximal": [
-			1.186824,
-			0,
-			0
+			1.18681256,
+			-.003078795,
+			-.002992825
 		],
 		"middle-finger-phalanx-intermediate": [
-			1.375812,
-			-.001242,
-			57e-6
+			1.375770151,
+			.001319295,
+			-.012849865
 		],
 		"middle-finger-phalanx-distal": [
-			1.169371,
-			-647e-6,
-			-158e-6
+			1.169359246,
+			.006581893,
+			-.007068241
 		],
 		"ring-finger-metacarpal": [
 			0,
@@ -16578,270 +23627,270 @@ const SIMULATOR_HAND_POSE_ROTATIONS = Object.freeze({
 			0
 		],
 		"ring-finger-phalanx-proximal": [
-			1.169371,
-			0,
-			0
+			1.167847752,
+			-.084357005,
+			-.051177954
 		],
 		"ring-finger-phalanx-intermediate": [
-			1.330938,
-			.001089,
-			-398e-6
+			1.329968787,
+			-.086264659,
+			-.08100281
 		],
 		"ring-finger-phalanx-distal": [
-			1.343904,
-			26e-5,
-			-166e-6
+			1.343265941,
+			-.074111603,
+			-.056058378
 		],
 		"pinky-finger-metacarpal": [
-			-.002309,
-			0,
-			0
+			-.00221115,
+			-665055e-9,
+			799e-9
 		],
 		"pinky-finger-phalanx-proximal": [
-			1.256637,
-			2e-6,
-			0
+			1.253880635,
+			-.124911834,
+			-.066313124
 		],
 		"pinky-finger-phalanx-intermediate": [
-			1.389296,
-			234e-6,
-			-492e-6
+			1.388330276,
+			-.102164657,
+			-.088632089
 		],
 		"pinky-finger-phalanx-distal": [
-			1.291544,
-			307e-6,
-			13e-6
+			1.287978528,
+			.031543394,
+			-.077750825
 		]
 	},
 	["thumbs_up"]: {
 		wrist: [
-			.704686,
-			-.201371,
-			1.791237
+			.710709856,
+			.077030199,
+			1.840797408
 		],
 		"thumb-metacarpal": [
-			.134051,
-			-.193436,
-			.759515
+			.073861708,
+			.213755699,
+			.782993999
 		],
 		"thumb-phalanx-proximal": [
-			-.125664,
-			-.029745,
-			.357544
+			-.128304869,
+			-.037240352,
+			.356431758
 		],
 		"thumb-phalanx-distal": [
-			-.08182,
-			.010624,
-			-.369933
+			-.092699469,
+			.031133958,
+			-.367238509
 		],
 		"index-finger-metacarpal": [
-			.156866,
-			.01325,
-			.103641
+			.157694988,
+			.020598736,
+			.100599427
 		],
 		"index-finger-phalanx-proximal": [
-			1.39272,
-			-.12805,
-			.164079
+			1.390444253,
+			-.200071509,
+			.227268033
 		],
 		"index-finger-phalanx-intermediate": [
-			1.584616,
-			-.00124,
-			347e-6
+			1.584568752,
+			-.087335986,
+			.068413955
 		],
 		"index-finger-phalanx-distal": [
-			.536045,
-			-439e-6,
-			-414e-6
+			.534167147,
+			-.047169134,
+			.011891237
 		],
 		"middle-finger-metacarpal": [
-			.055222,
-			.011182,
-			.102008
+			.056558564,
+			.010644404,
+			.101341121
 		],
 		"middle-finger-phalanx-proximal": [
-			1.326915,
-			-.138643,
-			.126843
+			1.326833134,
+			-.142883998,
+			.123097308
 		],
 		"middle-finger-phalanx-intermediate": [
-			1.541392,
-			-.001225,
-			167e-6
+			1.541343364,
+			404612e-9,
+			-.014177769
 		],
 		"middle-finger-phalanx-distal": [
-			.707589,
-			-696e-6,
-			-66e-6
+			.707574824,
+			.004719588,
+			-.00323618
 		],
 		"ring-finger-metacarpal": [
-			.022297,
-			-.015343,
-			.137564
+			.025565691,
+			-.012379335,
+			.137307253
 		],
 		"ring-finger-phalanx-proximal": [
-			1.286056,
-			.225023,
-			.176957
+			1.290764734,
+			.133366839,
+			.120372711
 		],
 		"ring-finger-phalanx-intermediate": [
-			1.562286,
-			.001084,
-			-253e-6
+			1.56218419,
+			-.087256828,
+			-.10311096
 		],
 		"ring-finger-phalanx-distal": [
-			.622574,
-			385e-6,
-			122e-6
+			.621249439,
+			-.043548604,
+			-.012657675
 		],
 		"pinky-finger-metacarpal": [
-			-.007839,
-			-.022999,
-			.194136
+			-729375e-9,
+			-.025016771,
+			.193962535
 		],
 		"pinky-finger-phalanx-proximal": [
-			1.220849,
-			.266958,
-			.111277
+			1.231930328,
+			.138371735,
+			.06084299
 		],
 		"pinky-finger-phalanx-intermediate": [
-			1.790949,
-			178e-6,
-			-611e-6
+			1.792083743,
+			-.100715983,
+			-.130979047
 		],
 		"pinky-finger-phalanx-distal": [
-			.601801,
-			321e-6,
-			3e-4
+			.600409021,
+			.001879467,
+			-.040921745
 		]
 	},
 	["pointing"]: {
 		wrist: [
-			.596035,
-			-.414914,
-			1.043752
+			.649664705,
+			.304947296,
+			1.071354376
 		],
 		"thumb-metacarpal": [
-			.637297,
-			-.491225,
-			.458936
+			.519076157,
+			.621822324,
+			.788852784
 		],
 		"thumb-phalanx-proximal": [
-			.759414,
-			-.175775,
-			.269178
+			.757523835,
+			-.182521792,
+			.268048476
 		],
 		"thumb-phalanx-distal": [
-			.081354,
-			.073188,
-			-.363034
+			.070717363,
+			.093431639,
+			-.360328657
 		],
 		"index-finger-metacarpal": [
-			1e-6,
-			.003655,
-			13e-6
+			236008e-9,
+			.003595586,
+			-613004e-9
 		],
 		"index-finger-phalanx-proximal": [
-			-86e-6,
-			-92e-6,
-			0
+			-92558e-9,
+			-85361e-9,
+			-2535e-9
 		],
 		"index-finger-phalanx-intermediate": [
-			0,
-			-363e-6,
-			-.001156
+			-38661e-9,
+			-361042e-9,
+			-.001155974
 		],
 		"index-finger-phalanx-distal": [
-			0,
-			23e-6,
-			-357e-6
+			527e-9,
+			9317e-9,
+			-357618e-9
 		],
 		"middle-finger-metacarpal": [
-			0,
-			.007851,
-			0
+			983362e-9,
+			.007773125,
+			-503575e-9
 		],
 		"middle-finger-phalanx-proximal": [
-			.944767,
-			-.158674,
-			.038806
+			.944278242,
+			-.161063343,
+			.035229801
 		],
 		"middle-finger-phalanx-intermediate": [
-			1.301244,
-			-.001132,
-			-83e-6
+			1.301204663,
+			.001768978,
+			-.012295611
 		],
 		"middle-finger-phalanx-distal": [
-			.429908,
-			-818e-6,
-			-263e-6
+			.429899292,
+			.002747482,
+			-.001717049
 		],
 		"ring-finger-metacarpal": [
-			.014748,
-			-.019316,
-			.158147
+			.019099757,
+			-.01822357,
+			.15778003
 		],
 		"ring-finger-phalanx-proximal": [
-			1.093878,
-			.194757,
-			.02078
+			1.101016372,
+			.112880007,
+			-.020555091
 		],
 		"ring-finger-phalanx-intermediate": [
-			1.298489,
-			.001164,
-			-52e-5
+			1.297405781,
+			-.085641548,
+			-.0780434
 		],
 		"ring-finger-phalanx-distal": [
-			.510774,
-			157e-6,
-			-34e-6
+			.509575667,
+			-.036603563,
+			-.008542122
 		],
 		"pinky-finger-metacarpal": [
-			-.008366,
-			-.028749,
-			.217979
+			432518e-9,
+			-.03076642,
+			.217737092
 		],
 		"pinky-finger-phalanx-proximal": [
-			.977895,
-			.073588,
-			-.202452
+			.98312791,
+			-.023559004,
+			-.237843407
 		],
 		"pinky-finger-phalanx-intermediate": [
-			1.33904,
-			18e-5,
-			-557e-6
+			1.33782225,
+			-.101213755,
+			-.083470461
 		],
 		"pinky-finger-phalanx-distal": [
-			.58579,
-			31e-5,
-			28e-6
+			.584420413,
+			.001514747,
+			-.040139184
 		]
 	},
 	["rock"]: {
 		wrist: [
-			.011734,
-			-.065693,
-			.297017
+			.023657526,
+			.06489024,
+			.296105699
 		],
 		"thumb-metacarpal": [
-			.785398,
-			-.750492,
-			.575959
+			.735217294,
+			.798038143,
+			1.222248327
 		],
 		"thumb-phalanx-proximal": [
-			.794647,
-			-.152901,
-			.267991
+			.792731304,
+			-.15972049,
+			.26741852
 		],
 		"thumb-phalanx-distal": [
-			-.127808,
-			-.007272,
-			-.369855
+			-.138711946,
+			.01330441,
+			-.367172247
 		],
 		"index-finger-metacarpal": [
-			8e-6,
-			2e-6,
-			0
+			8111e-9,
+			1447e-9,
+			-344e-9
 		],
 		"index-finger-phalanx-proximal": [
 			0,
@@ -16849,198 +23898,198 @@ const SIMULATOR_HAND_POSE_ROTATIONS = Object.freeze({
 			0
 		],
 		"index-finger-phalanx-intermediate": [
-			0,
-			-368e-6,
-			-.001003
+			-37598e-9,
+			-366146e-9,
+			-.001002981
 		],
 		"index-finger-phalanx-distal": [
-			0,
-			-4e-5,
-			-417e-6
+			-5476e-9,
+			-55655e-9,
+			-415165e-9
 		],
 		"middle-finger-metacarpal": [
-			12e-6,
-			0,
-			0
+			11906e-9,
+			-1502e-9,
+			14e-9
 		],
 		"middle-finger-phalanx-proximal": [
-			.855211,
-			-.08504,
-			-.009794
+			.8548602,
+			-.086872551,
+			-.012819614
 		],
 		"middle-finger-phalanx-intermediate": [
-			1.064651,
-			-.001181,
-			-268e-6
+			1.064617956,
+			.002441046,
+			-.010144329
 		],
 		"middle-finger-phalanx-distal": [
-			1.500983,
-			1e-6,
-			-536e-6
+			1.500977727,
+			.007380136,
+			-.010467068
 		],
 		"ring-finger-metacarpal": [
-			.006811,
-			-4e-6,
-			0
+			.006651238,
+			.001466545,
+			-246e-8
 		],
 		"ring-finger-phalanx-proximal": [
-			.593412,
-			2e-6,
-			0
+			.591511874,
+			-.050517593,
+			-.013278913
 		],
 		"ring-finger-phalanx-intermediate": [
-			1.32645,
-			966e-6,
-			-864e-6
+			1.325459173,
+			-.086321203,
+			-.081040025
 		],
 		"ring-finger-phalanx-distal": [
-			.977384,
-			177e-6,
-			-314e-6
+			.976056819,
+			-.062634171,
+			-.03150539
 		],
 		"pinky-finger-metacarpal": [
-			-.00368,
-			-4e-6,
-			0
+			-.003522899,
+			-.00106377,
+			1953e-9
 		],
 		"pinky-finger-phalanx-proximal": [
-			-13e-6,
-			.008337,
-			0
+			973301e-9,
+			.008271145,
+			386925e-9
 		],
 		"pinky-finger-phalanx-intermediate": [
-			0,
-			-29e-5,
-			-68e-6
+			-30829e-9,
+			-289999e-9,
+			-60611e-9
 		],
 		"pinky-finger-phalanx-distal": [
-			0,
-			287e-6,
-			-171e-6
+			-5641e-9,
+			292057e-9,
+			-162115e-9
 		]
 	},
 	["thumbs_down"]: {
 		wrist: [
-			.640485,
-			-1.129773,
-			-.862294
+			.900145954,
+			.979981009,
+			-.965014109
 		],
 		"thumb-metacarpal": [
-			.134043,
-			-.297017,
-			.699054
+			.031030137,
+			.309820122,
+			.729816007
 		],
 		"thumb-phalanx-proximal": [
-			-.219144,
-			.085162,
-			.341408
+			-.22164017,
+			.077906796,
+			.342202601
 		],
 		"thumb-phalanx-distal": [
-			-.182932,
-			-.028732,
-			-.368936
+			-.193852973,
+			-.008063921,
+			-.366273074
 		],
 		"index-finger-metacarpal": [
-			.179881,
-			.01461,
-			-.081296
+			.178945404,
+			-.011087418,
+			-.081604973
 		],
 		"index-finger-phalanx-proximal": [
-			1.094576,
-			-.009837,
-			.210567
+			1.092443987,
+			-.077423703,
+			.255209804
 		],
 		"index-finger-phalanx-intermediate": [
-			1.409529,
-			-.001213,
-			183e-6
+			1.408859487,
+			-.084666896,
+			.054997866
 		],
 		"index-finger-phalanx-distal": [
-			.411586,
-			-133e-6,
-			-362e-6
+			.410038274,
+			-.036710134,
+			.006870282
 		],
 		"middle-finger-metacarpal": [
-			.067365,
-			.01336,
-			.042841
+			.068744084,
+			.007520558,
+			.042263792
 		],
 		"middle-finger-phalanx-proximal": [
-			1.170727,
-			-.076803,
-			.077463
+			1.170714597,
+			-.080212469,
+			.074091507
 		],
 		"middle-finger-phalanx-intermediate": [
-			1.482675,
-			-.00116,
-			134e-6
+			1.48262939,
+			82709e-8,
+			-.01371844
 		],
 		"middle-finger-phalanx-distal": [
-			.578475,
-			-688e-6,
-			-169e-6
+			.57846223,
+			.003926166,
+			-.002480506
 		],
 		"ring-finger-metacarpal": [
-			.018267,
-			-.009114,
-			.18615
+			.020381481,
+			-.007963193,
+			.185985848
 		],
 		"ring-finger-phalanx-proximal": [
-			1.141257,
-			.264759,
-			.083493
+			1.1506355,
+			.179660692,
+			.040107865
 		],
 		"ring-finger-phalanx-intermediate": [
-			1.504595,
-			.001183,
-			0
+			1.504276742,
+			-.087392069,
+			-.097297385
 		],
 		"ring-finger-phalanx-distal": [
-			.52937,
-			492e-6,
-			-155e-6
+			.528166666,
+			-.037488428,
+			-.009304742
 		],
 		"pinky-finger-metacarpal": [
-			.00421,
-			-.021035,
-			.291251
+			.010263875,
+			-.020040999,
+			.291112681
 		],
 		"pinky-finger-phalanx-proximal": [
-			.905139,
-			.318725,
-			-.069524
+			.932444025,
+			.220022954,
+			-.084808793
 		],
 		"pinky-finger-phalanx-intermediate": [
-			1.693415,
-			318e-6,
-			-533e-6
+			1.694060305,
+			-.102501365,
+			-.120761817
 		],
 		"pinky-finger-phalanx-distal": [
-			.580409,
-			258e-6,
-			122e-6
+			.579060381,
+			.001342507,
+			-.039691384
 		]
 	},
 	["victory"]: {
 		wrist: [
-			.10923,
-			.217352,
-			.365586
+			.061929993,
+			-.231254209,
+			.363288342
 		],
 		"thumb-metacarpal": [
-			.907571,
-			-.577914,
-			.414543
+			.861348859,
+			.674987384,
+			1.009256088
 		],
 		"thumb-phalanx-proximal": [
-			.931093,
-			-.18921,
-			.243373
+			.929378438,
+			-.195904487,
+			.242341539
 		],
 		"thumb-phalanx-distal": [
-			.349066,
-			3e-6,
-			-.366582
+			.33804396,
+			.021841423,
+			-.37241827
 		],
 		"index-finger-metacarpal": [
 			0,
@@ -17048,82 +24097,134 @@ const SIMULATOR_HAND_POSE_ROTATIONS = Object.freeze({
 			0
 		],
 		"index-finger-phalanx-proximal": [
-			0,
-			6e-6,
-			0
+			443e-9,
+			5982e-9,
+			134e-9
 		],
 		"index-finger-phalanx-intermediate": [
-			0,
-			-334e-6,
-			-981e-6
+			-34792e-9,
+			-332263e-9,
+			-980979e-9
 		],
 		"index-finger-phalanx-distal": [
-			0,
-			-126e-6,
-			-478e-6
+			-13578e-9,
+			-143553e-9,
+			-472831e-9
 		],
 		"middle-finger-metacarpal": [
-			3e-6,
-			0,
-			0
+			2976e-9,
+			-376e-9,
+			3e-9
 		],
 		"middle-finger-phalanx-proximal": [
-			0,
+			-18e-9,
 			-22e-6,
-			0
+			-115e-9
 		],
 		"middle-finger-phalanx-intermediate": [
-			0,
-			-308e-6,
-			-.001127
+			-498e-8,
+			-303276e-9,
+			-.00112827
 		],
 		"middle-finger-phalanx-distal": [
-			0,
-			-334e-6,
-			-871e-6
+			1917e-9,
+			-371541e-9,
+			-855658e-9
 		],
 		"ring-finger-metacarpal": [
-			.139626,
-			-.05236,
-			.15708
+			.148117441,
+			-.023608503,
+			.158139575
 		],
 		"ring-finger-phalanx-proximal": [
-			.279253,
-			-12e-6,
-			0
+			.27818099,
+			-.024749015,
+			-.002490304
 		],
 		"ring-finger-phalanx-intermediate": [
-			2.007129,
-			761e-6,
-			-725e-6
+			2.008344982,
+			-.075264309,
+			-.14430332
 		],
 		"ring-finger-phalanx-distal": [
-			.663225,
-			338e-6,
-			-212e-6
+			.661864142,
+			-.04606098,
+			-.014745039
 		],
 		"pinky-finger-metacarpal": [
-			.157079,
-			-.087266,
-			.191986
+			.175526813,
+			-.039307752,
+			.195116386
 		],
 		"pinky-finger-phalanx-proximal": [
-			.15708,
-			-.20944,
-			0
+			.131512313,
+			-.226630436,
+			-.00549689
 		],
 		"pinky-finger-phalanx-intermediate": [
-			2.059489,
-			-263e-6,
-			-474e-6
+			2.061688756,
+			-.09088414,
+			-.157228992
 		],
 		"pinky-finger-phalanx-distal": [
-			.977384,
-			422e-6,
-			77e-6
+			.974893875,
+			.015022626,
+			-.063624847
 		]
 	}
 });
+//#endregion
+//#region src/utils/ModelUtils.ts
+const GLTF_EXTENSIONS = /* @__PURE__ */ new Set(["gltf", "glb"]);
+const RADIX_SPLAT_EXTENSIONS = /* @__PURE__ */ new Set([
+	"ply",
+	"spz",
+	"rad",
+	"rdx"
+]);
+const SPARK_SPLAT_EXTENSIONS = /* @__PURE__ */ new Set([
+	"ply",
+	"spz",
+	"splat",
+	"ksplat"
+]);
+const SPLAT_EXTENSIONS = /* @__PURE__ */ new Set([...RADIX_SPLAT_EXTENSIONS, ...SPARK_SPLAT_EXTENSIONS]);
+/**
+* Extracts the lowercase file extension from a model URL, stripping any query
+* string or hash fragment.
+*/
+function getModelFileExtension(url) {
+	const cleanUrl = url.split(/[?#]/, 1)[0];
+	const dot = cleanUrl.lastIndexOf(".");
+	return dot > cleanUrl.lastIndexOf("/") ? cleanUrl.slice(dot + 1).toLowerCase() : "";
+}
+/**
+* Calculates the bounding box for a group of THREE.Object3D instances.
+*
+* @param objects - An array of THREE.Object3D instances.
+* @returns The computed THREE.Box3.
+*/
+function getGroupBoundingBox(objects) {
+	const bbox = new THREE.Box3();
+	if (objects.length === 0) return bbox;
+	const parentReferences = /* @__PURE__ */ new Map();
+	for (const child of objects) {
+		if (child.parent) {
+			parentReferences.set(child, child.parent);
+			child.removeFromParent();
+		}
+		bbox.expandByObject(child, true);
+	}
+	for (const [child, parent] of parentReferences.entries()) parent.add(child);
+	return bbox;
+}
+//#endregion
+//#region src/utils/SparkRendererHolder.ts
+var SparkRendererHolder = class {
+	constructor(renderer) {
+		this.renderer = renderer;
+	}
+};
 //#endregion
 //#region src/utils/ModelLoader.ts
 /**
@@ -17145,7 +24246,7 @@ function createGLTFLoader(manager) {
 }
 /**
 * Manages the loading of 3D models, automatically handling dependencies
-* like DRACO and KTX2 loaders.
+* like DRACO and KTX2 loaders as well as dual-backend 3D Gaussian Splatting.
 */
 var ModelLoader = class {
 	/**
@@ -17163,46 +24264,90 @@ var ModelLoader = class {
 			this.gltfLoader = gltfLoader;
 			this.ktx2Loader = ktx2Loader;
 		}
-		if (renderer && renderer !== this.ktxRenderer) {
+		if (renderer && !isSerializerRenderer(renderer) && renderer !== this.ktxRenderer) {
 			this.ktx2Loader.detectSupport(renderer);
 			this.ktxRenderer = renderer;
 		}
 		return this.gltfLoader;
 	}
 	/**
-	* Loads a model based on its file extension. Supports .gltf, .glb,
-	* .ply, .spz, .splat, and .ksplat.
+	* Loads a model based on its file extension. Supports `.gltf`, `.glb`,
+	* `.ply`, `.spz`, `.rad`, `.rdx`, `.splat`, and `.ksplat`.
 	* @returns A promise that resolves with the loaded model data (e.g., a glTF
-	*     scene or a SplatMesh).
+	*     object, a `RadixSplatObject`, or a Spark `SplatMesh`).
 	*/
 	async load({ path, url = "", renderer = void 0, onProgress = void 0 }) {
 		if (onProgress) console.warn("ModelLoader: An onProgress callback was provided to load(), but a LoadingManager is in use. Progress will be reported via the LoadingManager's onProgress callback. The provided callback will be ignored.");
-		const extension = url.split(".").pop()?.toLowerCase() || "";
-		const splatExtensions = [
-			"ply",
-			"spz",
-			"splat",
-			"ksplat"
-		];
-		if (["gltf", "glb"].includes(extension)) return await this.loadGLTF({
+		const extension = getModelFileExtension(url);
+		if (GLTF_EXTENSIONS.has(extension)) return await this.loadGLTF({
 			path,
 			url,
 			renderer
 		});
-		else if (splatExtensions.includes(extension)) return await this.loadSplat({ url });
+		else if (SPLAT_EXTENSIONS.has(extension)) return await this.loadSplat({
+			url,
+			renderer
+		});
 		console.error("Unsupported file type: " + extension);
 		return null;
 	}
 	/**
-	* Loads a 3DGS model (.ply, .spz, .splat, .ksplat).
-	* @param url - The URL of the model file.
-	* @returns A promise that resolves with the loaded
-	* SplatMesh object.
+	* Loads a 3D Gaussian Splatting model.
+	*
+	* `@sparkjsdev/radix` is built on TSL (`NodeMaterial`), so it handles all
+	* `THREE.WebGPURenderer` sessions—both native WebGPU compute and
+	* `WebGPURenderer`'s WebGL2 + worker-sort fallback (`forceWebGL: true`).
+	* `@sparkjsdev/spark` is retained for classic `THREE.WebGLRenderer` (which
+	* cannot compile TSL) and legacy `.splat` / `.ksplat` assets.
 	*/
-	async loadSplat({ url = "" }) {
+	async loadSplat({ url = "", renderer = void 0, coordinateSystem = void 0, sh = void 0, dynamicOpacity = false } = {}) {
+		const extension = getModelFileExtension(url);
+		const activeCore = Core.instance;
+		const coreRenderer = activeCore?.registry.get(RendererHolder)?.renderer;
+		const resolvedRenderer = renderer ?? coreRenderer;
+		if (isWebGPURenderer(resolvedRenderer)) {
+			if (extension && !RADIX_SPLAT_EXTENSIONS.has(extension)) throw new Error(`Radix (WebGPURenderer) supports .ply, .spz, .rad, and .rdx splat files; got .${extension}. Convert the asset to .spz/.ply/.rad/.rdx or use THREE.WebGLRenderer with @sparkjsdev/spark.`);
+			const targetManager = activeCore && coreRenderer === resolvedRenderer ? activeCore.registry.get(RadixSplatManager) ?? activeCore.splats : void 0;
+			const radix = targetManager ? await loadManagerRadixModule(targetManager) : await import("@sparkjsdev/radix");
+			const loaded = await radix.loadSplatFile(url, {
+				coordinateSystem,
+				sh: sh === false || sh === 0 ? false : void 0
+			});
+			if (targetManager?.isDisposed) throw new Error("RadixSplatManager has been disposed.");
+			const boundingBox = computeRadixSplatBounds(loaded.splats, radix);
+			const splatObject = new RadixSplatObject({
+				gpuSplats: radix.GpuArrays.fromData(resolvedRenderer, loaded.splats),
+				gpuShPalette: loaded.shPalette ? radix.GpuShPalette.upload(resolvedRenderer, loaded.shPalette) : void 0,
+				boundingBox,
+				radix,
+				options: {
+					sh,
+					dynamicOpacity
+				}
+			});
+			if (targetManager) try {
+				await targetManager.register(splatObject);
+			} catch (error) {
+				splatObject.dispose();
+				throw error;
+			}
+			return splatObject;
+		}
+		if (isSerializerRenderer(resolvedRenderer)) throw new Error("Gaussian splat loading is not supported with SerializerRenderer.");
+		if (extension && !SPARK_SPLAT_EXTENSIONS.has(extension)) throw new Error(`Format .${extension} requires @sparkjsdev/radix with THREE.WebGPURenderer (enable via options.enableSplats() or options.enableWebGPU()).`);
 		const { SplatMesh } = await import("@sparkjsdev/spark");
 		const splatMesh = new SplatMesh({ url });
 		await splatMesh.initialized;
+		if (activeCore && coreRenderer === resolvedRenderer && resolvedRenderer instanceof THREE.WebGLRenderer && activeCore.lifecycle !== "disposing" && activeCore.lifecycle !== "disposed") {
+			const splatsOpts = activeCore.options?.splats;
+			await ensureSceneSparkRenderer({
+				scene: activeCore.scene,
+				renderer: resolvedRenderer,
+				registry: activeCore.registry,
+				maxStdDev: splatsOpts?.maxStdDev,
+				renderOrder: splatsOpts?.enabled ? splatsOpts.renderOrder : void 0
+			});
+		}
 		return Object.assign(splatMesh, { boundingBox: splatMesh.getBoundingBox(false) });
 	}
 	/**
@@ -17218,7 +24363,27 @@ var ModelLoader = class {
 		});
 	}
 };
+/**
+* Ensures a shared `@sparkjsdev/spark` `SparkRenderer` exists in `scene` and is
+* registered under `SparkRendererHolder` when running on `THREE.WebGLRenderer`.
+*/
+async function ensureSceneSparkRenderer({ scene, renderer, registry, maxStdDev, renderOrder }) {
+	const { SparkRenderer } = await import("@sparkjsdev/spark");
+	let sparkRenderer = registry?.get(SparkRendererHolder)?.renderer;
+	if (!sparkRenderer) scene.traverse((object) => {
+		if (object instanceof SparkRenderer) sparkRenderer = object;
+	});
+	if (!sparkRenderer) {
+		sparkRenderer = new SparkRenderer({
+			renderer,
+			maxStdDev: maxStdDev ?? Math.sqrt(4)
+		});
+		if (renderOrder !== void 0) sparkRenderer.renderOrder = renderOrder;
+		scene.add(sparkRenderer);
+	}
+	if (registry && !registry.get(SparkRendererHolder)) registry.register(new SparkRendererHolder(sparkRenderer));
+}
 //#endregion
-export { DEFAULT_FACE_CAMERA_CAPSULE_HALF_HEIGHT as $, GEMINI_DEFAULT_LIVE_MODEL as $n, getFingerJoint as $t, DetectedObject as A, VideoStream as An, SoundOptions as At, GazeController as B, intrinsicsToProjectionMatrix as Bn, WebXRHandContext as Bt, AnchorManager as C, xrDepthMeshVisualizationOptions as Cn, defaultAnchorStorageKey as Ct, PlaneDetector as D, SceneVisibilityOptions as Dn, PlanesOptions as Dt, anchorCapability as E, SceneSetOfMarkOptions as En, HumansOptions as Et, ActiveControllers as F, getDeviceCameraClipFromView as Fn, StrokeRecognitionOptions as Ft, OcclusionUtils as G, xrDeviceCameraUserContinuousOptions as Gn, average as Gt, GamepadBindings as H, DeviceCameraOptions as Hn, HAND_INDEX_TO_LABEL as Ht, Input as I, getDeviceCameraWorldFromClip as In, OneDollarUnistrokeRecognizer as It, XRReferenceSpaceCache as J, OpenAI as Jn, getAdjacentFingerSpreads as Jt, OcclusionPass as K, xrDeviceCameraUserOptions as Kn, clamp01 as Kt, Reticles as L, getDeviceCameraWorldFromView as Ln, HeadGestureRecognitionOptions as Lt, callInitWithDependencyInjection as M, cropImage as Mn, SpeechSynthesizerOptions as Mt, AudioListener as N, detectDeviceCameraTarget as Nn, PhysicsOptions as Nt, DetectedPlane as O, XRDeviceCamera as On, ObjectsOptions as Ot, Physics as P, getCameraParametersSnapshot as Pn, LightingOptions as Pt, Interaction as Q, GEMINI_DEFAULT_IMAGE_MODEL as Qn, getFingerDirection as Qt, MouseController as R, isDeviceCameraPoseAvailable as Rn, HeuristicHeadGestureRecognizer as Rt, DetectedMesh as S, xrDepthMeshPhysicsOptions as Sn, AnchorsOptions as St, LocalStorageAnchorStore as T, SceneOptions as Tn, FacesOptions as Tt, Reticle as U, xrDeviceCameraEnvironmentContinuousOptions as Un, HeuristicGestureRecognizer as Ut, GamepadController as V, DEFAULT_RGB_TO_DEPTH_PARAMS as Vn, WebXRHandPoseEstimator as Vt, Depth as W, xrDeviceCameraEnvironmentOptions as Wn, FINGER_ORDER as Wt, Registry as X, AIOptions as Xn, getFingerBendAngles as Xt, WaitFrame as Y, Gemini as Yn, getBoneVectors as Yt, DepthMesh as Z, GEMINI_DEFAULT_FLASH_MODEL as Zn, getFingerCurl as Zt, isBVHReady as _, LayersOptions as _n, Options as _t, resolveSimulatorRotationsFromKeypoints as a, getPalmNormal as an, getUrlParamFloat as ar, FORWARD as at, PoseJointName as b, DepthOptions as bn, XRTransitionOptions as bt, World as c, getPalmUp as cn, getVec4ByColorString as cr, UP as ct, DetectedFace as d, getThumbBendAngles as dn, print as dr, getInteractionSource as dt, getFingerPalmAlignment as en, GeminiOptions as er, DEFAULT_FACE_CAMERA_SMOOTHING as et, FaceLandmarkName as f, getThumbCurl as fn, urlParams as fr, getObjectTargetPoint as ft, enableAcceleratedRaycast as g, getThumbVerticalDirection as gn, InteractionOptions as gt, disposeBVH as h, getThumbStraightness as hn, InputOptions as ht, resolveSimulatorHandPoseRotations as i, getFingertipPalmDistance as in, getUrlParamBool as ir, DOWN as it, placeObjectAtIntersectionFacingTarget as j, DEVICE_CAMERA_PARAMETERS as jn, SpeechRecognizerOptions as jt, ObjectDetector as k, StreamState as kn, MeshDetectionOptions as kt, Segmenter as l, getPalmWidth as ln, lerp as lr, ZERO_VECTOR3 as lt, applyBVH as m, getThumbOpposition as mn, traverseUtil as mt, SIMULATOR_HAND_POSE_ROTATIONS as n, getFingerStraightness as nn, clamp$1 as nr, faceCameraSlerpAlpha as nt, SIMULATOR_HAND_COMMON_BIOMECHANICAL_CONSTRAINTS_DEGREES as o, getPalmPose as on, getUrlParamInt as or, LEFT as ot, _getBvhImportStatus as p, getThumbDirection as pn, objectIsDescendantOf as pt, DepthTextures as q, AI as qn, estimateHandScale as qt, applySimulatorHandPoseRotationConstraints as r, getFingertipDistance as rn, getColorHex as rr, BACK as rt, parseSimulatorHandPoseRotations as s, getPalmRight as sn, getUrlParameter as sr, RIGHT as st, ModelLoader as t, getFingerSpread as tn, OpenAIOptions as tr, faceCameraQuaternion as tt, FaceRecognizer as u, getRelativeBoneAngles as un, parseBase64DataURL as ur, ReticlePresenter as ut, HumanRecognizer as v, HandsOptions as vn, RENDERER_BACKENDS as vt, SimulatorAnchor as w, ContextOptions as wn, SegmentationOptions as wt, MeshDetector as x, xrDepthMeshOptions as xn, WorldOptions as xt, DetectedBodyPose as y, DepthMeshOptions as yn, ReticleOptions as yt, HeadGestureRecognition as z, transformRgbUvToWorld as zn, GestureRecognitionOptions as zt };
+export { AudioPlayer as $, xrDepthMeshOptions as $n, defaultAnchorStorageKey as $t, AnchorManager as A, getFingerJoint as An, OpenAI as Ar, Context as At, loadingSpinnerManager as B, getPalmWidth as Bn, getUrlParamBool as Br, FORWARD as Bt, enableAcceleratedRaycast as C, clamp01 as Cn, DEFAULT_RGB_TO_DEPTH_PARAMS as Cr, XRButton as Ct, PoseJointName as D, getFingerBendAngles as Dn, xrDeviceCameraUserContinuousOptions as Dr, ScriptsManager as Dt, DetectedBodyPose as E, getBoneVectors as En, xrDeviceCameraEnvironmentOptions as Er, WaitFrame as Et, DetectedPlane as F, getFingertipPalmDistance as Fn, GEMINI_DEFAULT_LIVE_MODEL as Fr, DEFAULT_FACE_CAMERA_SMOOTHING as Ft, SpeechSynthesizer as G, getThumbOpposition as Gn, lerp as Gr, InputOptions as Gt, RadixSplatManager as H, getThumbBendAngles as Hn, getUrlParamInt as Hr, RIGHT as Ht, ObjectDetector as I, getPalmNormal as In, GeminiOptions as Ir, faceCameraQuaternion as It, SOUND_PRESETS as J, LayersOptions as Jn, urlParams as Jr, RENDERER_BACKENDS as Jt, SpeechRecognizer as K, getThumbStraightness as Kn, parseBase64DataURL as Kr, InteractionOptions as Kt, DetectedObject as L, getPalmPose as Ln, OpenAIOptions as Lr, faceCameraSlerpAlpha as Lt, LocalStorageAnchorStore as M, getFingerSpread as Mn, AIOptions as Mr, DepthMesh as Mt, anchorCapability as N, getFingerStraightness as Nn, GEMINI_DEFAULT_FLASH_MODEL as Nr, Interaction as Nt, MeshDetector as O, getFingerCurl as On, xrDeviceCameraUserOptions as Or, ScriptsManagerEventType as Ot, PlaneDetector as P, getFingertipDistance as Pn, GEMINI_DEFAULT_IMAGE_MODEL as Pr, DEFAULT_FACE_CAMERA_CAPSULE_HALF_HEIGHT as Pt, BackgroundMusic as Q, DepthOptions as Qn, AnchorsOptions as Qt, placeObjectAtIntersectionFacingTarget as R, getPalmRight as Rn, clamp$1 as Rr, BACK as Rt, disposeBVH as S, average as Sn, intrinsicsToProjectionMatrix as Sr, XRPass as St, HumanRecognizer as T, getAdjacentFingerSpreads as Tn, xrDeviceCameraEnvironmentContinuousOptions as Tr, WebXRSessionManager as Tt, RadixSplatObject as U, getThumbCurl as Un, getUrlParameter as Ur, UP as Ut, callInitWithDependencyInjection as V, getRelativeBoneAngles as Vn, getUrlParamFloat as Vr, LEFT as Vt, CoreSound as W, getThumbDirection as Wn, getVec4ByColorString as Wr, ZERO_VECTOR3 as Wt, CategoryVolumes as X, HandsOptions as Xn, XRTransitionOptions as Xt, SoundSynthesizer as Y, HandMeshVisualizationOptions as Yn, ReticleOptions as Yt, VolumeCategory as Z, DepthMeshOptions as Zn, WorldOptions as Zt, FaceRecognizer as _, WebXRHandContext as _n, getDeviceCameraWorldFromClip as _r, OcclusionPass as _t, SPLAT_EXTENSIONS as a, MeshDetectionOptions as an, SceneSetOfMarkOptions as ar, User as at, _getBvhImportStatus as b, HeuristicGestureRecognizer as bn, resolveDeviceCameraTarget as br, XRReferenceSpaceCache as bt, SIMULATOR_HAND_POSE_ROTATIONS as c, SpeechRecognizerOptions as cn, XRDeviceCamera as cr, Reticles as ct, resolveSimulatorRotationsFromKeypoints as d, LightingOptions as dn, DEVICE_CAMERA_PARAMETERS as dr, GazeController as dt, SegmentationOptions as en, xrDepthMeshPhysicsOptions as er, AudioListener as et, SIMULATOR_HAND_COMMON_BIOMECHANICAL_CONSTRAINTS_DEGREES as f, StrokeRecognitionOptions as fn, assertDeviceCameraTarget as fr, GamepadController as ft, Segmenter as g, GestureRecognitionOptions as gn, getDeviceCameraClipFromView as gr, OcclusionUtils as gt, World as h, HeuristicHeadGestureRecognizer as hn, getCameraParametersSnapshot as hr, Depth as ht, GLTF_EXTENSIONS as i, ObjectsOptions as in, SceneOptions as ir, GestureRecognition as it, SimulatorAnchor as j, getFingerPalmAlignment as jn, Gemini as jr, SceneDetector as jt, DetectedMesh as k, getFingerDirection as kn, AI as kr, Registry as kt, applySimulatorHandPoseRotationConstraints as l, SpeechSynthesizerOptions as ln, StreamState as lr, MouseController as lt, Core as m, HeadGestureRecognitionOptions as mn, detectDeviceCameraTarget as mr, Reticle as mt, ensureSceneSparkRenderer as n, HumansOptions as nn, resolveSerializerRenderer as nr, Lighting as nt, getGroupBoundingBox as o, SplatsOptions as on, SceneVisibilityOptions as or, ActiveControllers as ot, parseSimulatorHandPoseRotations as p, OneDollarUnistrokeRecognizer as pn, cropImage as pr, GamepadBindings as pt, SpatialAudio as q, getThumbVerticalDirection as qn, print as qr, Options as qt, SparkRendererHolder as r, PlanesOptions as rn, ContextOptions as rr, ui as rt, getModelFileExtension as s, SoundOptions as sn, ScreenshotSynthesizer as sr, Input as st, ModelLoader as t, FacesOptions as tn, xrDepthMeshVisualizationOptions as tr, Physics as tt, resolveSimulatorHandPoseRotations as u, PhysicsOptions as un, VideoStream as ur, HeadGestureRecognition as ut, DetectedFace as v, WebXRHandPoseEstimator as vn, getDeviceCameraWorldFromView as vr, DepthTextures as vt, isBVHReady as w, estimateHandScale as wn, DeviceCameraOptions as wr, WebXRSessionEventType as wt, applyBVH as x, FINGER_ORDER as xn, transformRgbUvToWorld as xr, XREffects as xt, FaceLandmarkName as y, HAND_INDEX_TO_LABEL as yn, isDeviceCameraPoseAvailable as yr, registerDebugGlobals as yt, LoadingSpinnerManager as z, getPalmUp as zn, getColorHex as zr, DOWN as zt };
 
 //# sourceMappingURL=ModelLoader.js.map

@@ -45,9 +45,9 @@ vi.mock("three", async (importOriginal) => {
 			has: () => false,
 			get: () => null
 		};
-		const controllers = [new original.Group(), new original.Group()];
-		const controllerGrips = [new original.Group(), new original.Group()];
-		const hands = [new original.Group(), new original.Group()];
+		const controllers = Array.from({ length: 4 }, () => new original.Group());
+		const controllerGrips = Array.from({ length: 4 }, () => new original.Group());
+		const hands = Array.from({ length: 4 }, () => new original.Group());
 		hands.forEach((hand) => {
 			hand.joints = {};
 		});
@@ -58,6 +58,7 @@ vi.mock("three", async (importOriginal) => {
 			removeEventListener: () => {},
 			getDepthSensingMesh: () => null,
 			setReferenceSpaceType: () => {},
+			setFramebufferScaleFactor: () => {},
 			setAnimationLoop: () => {},
 			getController: (i) => controllers[i],
 			getControllerGrip: (i) => controllerGrips[i],
@@ -95,7 +96,7 @@ vi.mock("three/webgpu", async (importOriginal) => {
 	const actual = await importOriginal();
 	const original = await vi.importActual("three");
 	class MockWebGPURenderer {
-		constructor() {
+		constructor(parameters = {}) {
 			this.isWebGPURenderer = true;
 			this.domElement = document.createElement("canvas");
 			this.shadowMap = { enabled: false };
@@ -113,6 +114,7 @@ vi.mock("three/webgpu", async (importOriginal) => {
 				addEventListener: vi.fn(),
 				removeEventListener: vi.fn(),
 				setReferenceSpaceType: vi.fn(),
+				setFramebufferScaleFactor: vi.fn(),
 				setAnimationLoop: vi.fn(),
 				getDepthSensingMesh: vi.fn(() => null)
 			};
@@ -133,6 +135,8 @@ vi.mock("three/webgpu", async (importOriginal) => {
 			this.autoClearColor = true;
 			this.getDrawingBufferSize = vi.fn((target) => target.set(160, 160));
 			this.readRenderTargetPixelsAsync = vi.fn(() => Promise.resolve(/* @__PURE__ */ new Float32Array(25600)));
+			this.parameters = parameters;
+			this.backend = parameters.forceWebGL ? { isWebGLBackend: true } : { isWebGPUBackend: true };
 		}
 	}
 	return {

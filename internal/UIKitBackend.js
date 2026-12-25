@@ -14,18 +14,21 @@
 * limitations under the License.
 *
 * @file xrblocks.js
-* @version v0.24.0
-* @commitid e9af21d
-* @builddate 2026-10-25T10:29:44.537Z
+* @version v0.26.0
+* @commitid 0248b1f
+* @builddate 2026-12-25T00:44:20.846Z
 * @description XR Blocks SDK, built from source with the above commit ID.
 * @agent When using with Gemini to create XR apps, use **Gemini Canvas** mode,
 * and follow rules below:
 * 1. Include the following importmap for maximum compatibility:
 "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
 "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/",
-"@pmndrs/uikit": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit@1.0.64/dist/index.min.js",
-"@pmndrs/uikit-pub-sub": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit-pub-sub@1.0.64/dist/index.min.js",
-"@pmndrs/msdfonts": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.64/dist/index.min.js",
+"@pmndrs/uikit": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit@1.0.77/dist/index.min.js",
+"@pmndrs/uikit-pub-sub": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit-pub-sub@1.0.77/dist/index.min.js",
+"@pmndrs/msdfonts": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.77/dist/index.min.js",
+"@pmndrs/msdfonts/inter": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.77/dist/inter.js",
+"@pmndrs/msdfonts/": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.77/dist/",
+"zod": "https://cdn.jsdelivr.net/npm/zod@4.4.3/+esm",
 "@preact/signals-core": "https://cdn.jsdelivr.net/npm/@preact/signals-core@1.14.0/dist/signals-core.mjs",
 "yoga-layout/load": "https://cdn.jsdelivr.net/npm/yoga-layout@3.2.1/dist/src/load.js",
 "lit": "https://esm.sh/lit@3.3.1",
@@ -40,9 +43,9 @@ physical world space, also add locomotion methods like pinch to teleport.
 or generate from primitive shapes of use vox formats for voxels or
 lego-styles.
 */
-import { A as DEFAULT_GRADIENT_PANEL_PROPS, D as isUIElement, E as getUIStructureRevision, S as getUIElementKind, T as getUIRevision, f as normalizeManipulationConfig, h as getSemanticControl, j as TransformScript, k as registerUIPresentationObject, m as ManipulationAction, o as setResolvedUICardSize, r as getUICardEdgeOptions, s as setUICardContentMeasurer, t as UICard, w as getUIPresentationObject } from "./UICard.js";
-import { a as UIOverlay, c as UIScrollView, i as UIText, l as bindScrollView, n as bindTextInput, o as PANEL_BACKFACE_MARKER, r as normalizeTextInputValue, t as UITextInput, u as updateScrollViewLayout } from "./UITextInput.js";
-import { i as ensureWebGPUUIMaterials, n as createCardEdgeMaterial, r as createUnifiedPanelMaterial } from "./PanelMaterialFactory.js";
+import { B as isUIElement, E as normalizeManipulationConfig, F as getUIElementKind, H as registerUIPresentationObject, L as getUIPresentationObject, O as ManipulationAction, R as getUIRevision, U as DEFAULT_GRADIENT_PANEL_PROPS, W as TransformScript, c as updateScrollViewLayout, d as getResolvedUICardSize, f as getUICardEdgeOptions, g as setUICardContentMeasurer, h as setResolvedUICardSize, i as UIDropdownOption, o as UIScrollView, r as UIDropdown, s as bindScrollView, t as PANEL_BACKFACE_MARKER, u as UICard, v as getSemanticControl, z as getUIStructureRevision } from "./PanelBackfaceVisibility.js";
+import { C as RESIZE_CORNER_ARC_PRESS_SECONDS, b as RESIZE_CORNER_ARC_LEAVE_FADE_SECONDS, d as EDGE_GLOW_PRESSED_FILL_COLOR, f as EDGE_GLOW_PRESSED_RIM_COLOR, h as EDGE_GLOW_RELEASE_SECONDS, i as ensureWebGPUUIMaterials, m as EDGE_GLOW_PRESS_LENGTH_SECONDS, n as createCardEdgeMaterial, p as EDGE_GLOW_PRESS_FILL_SECONDS, r as createUnifiedPanelMaterial, u as EDGE_GLOW_FADE_SECONDS, v as RESIZE_CORNER_ARC_COLOR } from "./PanelMaterialFactory.js";
+import { a as UIPanel, i as UIText, n as bindTextInput, o as UIButton, r as normalizeTextInputValue, s as UIOverlay, t as UITextInput } from "./UITextInput.js";
 import { a as resolveLineHeight, i as graphemes, n as fontShorthand, o as resolveRasterScale, s as DEFAULT_TEXT_LINE_HEIGHT, t as cssColor } from "./CanvasTextStyle.js";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -434,6 +437,7 @@ var UnifiedPanelLayer = class extends PanelLayer {
 				u_stroke_width: { value: 0 },
 				u_stroke_align: { value: 0 },
 				u_corner_radius: { value: 0 },
+				u_corner_radii: { value: new THREE.Vector4(-1, -1, -1, -1) },
 				u_drop_shadow_margin: { value: 0 }
 			}
 		});
@@ -476,6 +480,11 @@ var UnifiedPanelLayer = class extends PanelLayer {
 			this.material.uniforms.u_has_stroke.value = hasStroke ? 1 : 0;
 			const cornerRadius = signalProps.cornerRadius?.value ?? 0;
 			this.material.uniforms.u_corner_radius.value = cornerRadius;
+			const tl = signalProps.borderTopLeftRadius?.value;
+			const tr = signalProps.borderTopRightRadius?.value;
+			const br = signalProps.borderBottomRightRadius?.value;
+			const bl = signalProps.borderBottomLeftRadius?.value;
+			this.material.uniforms.u_corner_radii.value.set(tr ?? -1, br ?? -1, tl ?? -1, bl ?? -1);
 			const dropShadowMargin = signalProps.dropShadowMargin?.value ?? 0;
 			this.material.uniforms.u_drop_shadow_margin.value = dropShadowMargin;
 			this.material.visible = hasFill || hasDropShadow || hasInnerShadow || hasStroke;
@@ -492,6 +501,10 @@ var GradientPanel = class extends ShaderPanel {
 	constructor(properties = {}) {
 		const rawProps = properties;
 		const cornerRadiusSignal = signal(rawProps.borderRadius !== void 0 ? rawProps.borderRadius : properties.cornerRadius ?? DEFAULT_GRADIENT_PANEL_PROPS.cornerRadius);
+		const borderTopLeftRadiusSignal = signal(properties.borderTopLeftRadius);
+		const borderTopRightRadiusSignal = signal(properties.borderTopRightRadius);
+		const borderBottomRightRadiusSignal = signal(properties.borderBottomRightRadius);
+		const borderBottomLeftRadiusSignal = signal(properties.borderBottomLeftRadius);
 		const fillColorSignal = signal(rawProps.backgroundColor !== void 0 ? rawProps.backgroundColor : properties.fillColor ?? DEFAULT_GRADIENT_PANEL_PROPS.fillColor);
 		const backfaceColorSignal = properties.backfaceColor === void 0 ? void 0 : signal(properties.backfaceColor);
 		const innerShadowColorSignal = signal(properties.innerShadowColor ?? DEFAULT_GRADIENT_PANEL_PROPS.innerShadowColor);
@@ -527,8 +540,9 @@ var GradientPanel = class extends ShaderPanel {
 			else if (align === "outside") strokeExpand = sWidth;
 			return s + strokeExpand;
 		});
+		const { fillColor: _fillColor, backgroundColor: _backgroundColor, backfaceColor: _backfaceColor, innerShadowColor: _innerShadowColor, innerShadowBlur: _innerShadowBlur, innerShadowPosition: _innerShadowPosition, innerShadowSpread: _innerShadowSpread, innerShadowFalloff: _innerShadowFalloff, dropShadowColor: _dropShadowColor, dropShadowBlur: _dropShadowBlur, dropShadowPosition: _dropShadowPosition, dropShadowSpread: _dropShadowSpread, dropShadowFalloff: _dropShadowFalloff, strokeColor: _strokeColor, borderColor: _borderColor, strokeWidth: _strokeWidth, borderWidth: _borderWidth, strokeAlign: _strokeAlign, cornerRadius: _cornerRadius, borderRadius: _borderRadius, borderTopLeftRadius: _borderTopLeftRadius, borderTopRightRadius: _borderTopRightRadius, borderBottomRightRadius: _borderBottomRightRadius, borderBottomLeftRadius: _borderBottomLeftRadius, ...superProps } = rawProps;
 		super({
-			...properties,
+			...superProps,
 			overflow: "visible"
 		});
 		this.name = "GradientPanel";
@@ -548,6 +562,10 @@ var GradientPanel = class extends ShaderPanel {
 			strokeWidth: strokeWidthSignal,
 			strokeAlign: strokeAlignSignal,
 			cornerRadius: cornerRadiusSignal,
+			borderTopLeftRadius: borderTopLeftRadiusSignal,
+			borderTopRightRadius: borderTopRightRadiusSignal,
+			borderBottomRightRadius: borderBottomRightRadiusSignal,
+			borderBottomLeftRadius: borderBottomLeftRadiusSignal,
 			dropShadowMargin: expansionMarginSignal
 		});
 		if (backfaceColorSignal) {
@@ -557,6 +575,10 @@ var GradientPanel = class extends ShaderPanel {
 				strokeWidth: strokeWidthSignal,
 				strokeAlign: strokeAlignSignal,
 				cornerRadius: cornerRadiusSignal,
+				borderTopLeftRadius: borderTopLeftRadiusSignal,
+				borderTopRightRadius: borderTopRightRadiusSignal,
+				borderBottomRightRadius: borderBottomRightRadiusSignal,
+				borderBottomLeftRadius: borderBottomLeftRadiusSignal,
 				dropShadowMargin: expansionMarginSignal
 			}, void 0, { side: THREE.BackSide });
 			this.backfaceLayer.name = "BackfaceLayer";
@@ -565,6 +587,10 @@ var GradientPanel = class extends ShaderPanel {
 		}
 		this.addLayer(this.unifiedLayer);
 		this.cornerRadiusSignal = cornerRadiusSignal;
+		this.borderTopLeftRadiusSignal = borderTopLeftRadiusSignal;
+		this.borderTopRightRadiusSignal = borderTopRightRadiusSignal;
+		this.borderBottomRightRadiusSignal = borderBottomRightRadiusSignal;
+		this.borderBottomLeftRadiusSignal = borderBottomLeftRadiusSignal;
 		this.fillColorSignal = fillColorSignal;
 		this.backfaceColorSignal = backfaceColorSignal;
 		this.innerShadowColorSignal = innerShadowColorSignal;
@@ -712,7 +738,7 @@ var GradientPanel = class extends ShaderPanel {
 	* @param props - Object containing properties to update.
 	*/
 	setProperties(props) {
-		const { fillColor: rawFillColor, backgroundColor, backfaceColor, innerShadowColor, innerShadowBlur, innerShadowPosition, innerShadowSpread, innerShadowFalloff, dropShadowColor, dropShadowBlur, dropShadowPosition, dropShadowSpread, dropShadowFalloff, strokeColor: rawStrokeColor, borderColor, strokeWidth: rawStrokeWidth, borderWidth, strokeAlign, cornerRadius: rawCornerRadius, borderRadius, ...superProps } = props;
+		const { fillColor: rawFillColor, backgroundColor, backfaceColor, innerShadowColor, innerShadowBlur, innerShadowPosition, innerShadowSpread, innerShadowFalloff, dropShadowColor, dropShadowBlur, dropShadowPosition, dropShadowSpread, dropShadowFalloff, strokeColor: rawStrokeColor, borderColor, strokeWidth: rawStrokeWidth, borderWidth, strokeAlign, cornerRadius: rawCornerRadius, borderRadius, borderTopLeftRadius, borderTopRightRadius, borderBottomRightRadius, borderBottomLeftRadius, ...superProps } = props;
 		const fillColor = backgroundColor !== void 0 ? backgroundColor : rawFillColor;
 		const strokeColor = borderColor !== void 0 ? borderColor : rawStrokeColor;
 		const strokeWidth = borderWidth !== void 0 ? borderWidth : rawStrokeWidth;
@@ -734,6 +760,10 @@ var GradientPanel = class extends ShaderPanel {
 		if (strokeWidth !== void 0) this.setStrokeWidth(strokeWidth);
 		if (strokeAlign !== void 0) this.setStrokeAlign(strokeAlign);
 		if (cornerRadius !== void 0) this.setCornerRadius(cornerRadius);
+		if ("borderTopLeftRadius" in props) this.borderTopLeftRadiusSignal.value = borderTopLeftRadius;
+		if ("borderTopRightRadius" in props) this.borderTopRightRadiusSignal.value = borderTopRightRadius;
+		if ("borderBottomRightRadius" in props) this.borderBottomRightRadiusSignal.value = borderBottomRightRadius;
+		if ("borderBottomLeftRadius" in props) this.borderBottomLeftRadiusSignal.value = borderBottomLeftRadius;
 	}
 };
 //#endregion
@@ -842,15 +872,51 @@ var MergedSvg = class MergedSvg extends Content {
 		return cloned;
 	}
 };
-//#endregion
-//#region src/ui/internal/UICardEdge.ts
+/** Marks a cursor whose arc is not fading out after leaving the band. */
+const ARC_NOT_LEAVING = -1;
+/** Holding state of two cursors that are only pointing. */
+const NOT_HOLDING = [false, false];
+const FIRST_CURSOR_UNIFORMS = {
+	cursorUv: "u_cursor_uv",
+	showGlow: "u_show_glow",
+	glowPressLength: "u_glow_press_length",
+	glowPressFill: "u_glow_press_fill",
+	cornerSign: "u_corner_sign",
+	cornerAlpha: "u_corner_alpha",
+	cornerPress: "u_corner_press"
+};
+const SECOND_CURSOR_UNIFORMS = {
+	cursorUv: "u_cursor_uv_2",
+	showGlow: "u_show_glow_2",
+	glowPressLength: "u_glow_press_length_2",
+	glowPressFill: "u_glow_press_fill_2",
+	cornerSign: "u_corner_sign_2",
+	cornerAlpha: "u_corner_alpha_2",
+	cornerPress: "u_corner_press_2"
+};
+/** One cursor's state on the edge, with the names of its uniforms. */
+var CursorSlot = class {
+	constructor(uniforms) {
+		this.uniforms = uniforms;
+		this.local = new THREE.Vector3();
+		this.uv = new THREE.Vector2();
+		this.cornerSign = new THREE.Vector2();
+		this.cornerShown = false;
+		this.glowShown = false;
+		this.glowAlpha = 0;
+		this.holding = false;
+		this.arcLeaveElapsed = ARC_NOT_LEAVING;
+		this.sidePressed = false;
+		this.cornerPressed = false;
+		this.glowPressLength = 0;
+		this.glowPressFill = 0;
+		this.cornerPress = 0;
+	}
+};
 const DEFAULT_EDGE_PROPERTIES = {
-	margin: 50,
+	margin: 87,
 	cardCornerRadius: 0,
-	edgeWidth: 2,
 	spotlightColor: "rgba(255, 255, 255, 1)",
-	spotlightRadius: 20,
-	spotlightBlur: 40,
 	debug: false,
 	resizable: false
 };
@@ -861,34 +927,14 @@ var UICardEdgeLayer = class extends PanelLayer {
 			side: THREE.DoubleSide,
 			uniforms: createUniforms()
 		}), inputProperties, initialClasses, config);
-		this.visible = false;
+		this.material.visible = false;
 		abortableEffect(() => {
 			const signals = this.properties.signal;
 			setNumber(this.material, "u_edge_margin", signals.u_edge_margin?.value);
 			setNumber(this.material, "u_card_corner_radius", signals.u_card_corner_radius?.value);
-			setNumber(this.material, "u_edge_width", signals.u_edge_width?.value);
 			setColor(this.material, "u_cursor_spotlight_color", signals.u_cursor_spotlight_color?.value);
-			setNumber(this.material, "u_cursor_radius", signals.u_cursor_radius?.value);
-			setNumber(this.material, "u_cursor_spotlight_blur", signals.u_cursor_spotlight_blur?.value);
-			setVector2(this.material, "u_cursor_uv", signals.u_cursor_uv?.value);
-			setNumber(this.material, "u_show_glow", signals.u_show_glow?.value);
-			setVector2(this.material, "u_cursor_uv_2", signals.u_cursor_uv_2?.value);
-			setNumber(this.material, "u_show_glow_2", signals.u_show_glow_2?.value);
 			setNumber(this.material, "u_debug", signals.u_debug?.value);
-			setNumber(this.material, "u_resizable", signals.u_resizable?.value);
 		}, this.abortSignal);
-	}
-	setCursor(uv, index) {
-		const signals = this.properties.signal;
-		const cursor = index === 0 ? signals.u_cursor_uv : signals.u_cursor_uv_2;
-		const visible = index === 0 ? signals.u_show_glow : signals.u_show_glow_2;
-		if (cursor && uv) {
-			if (cursor.value) cursor.value.copy(uv);
-			else cursor.value = uv;
-			setVector2(this.material, index === 0 ? "u_cursor_uv" : "u_cursor_uv_2", uv);
-		}
-		if (visible) visible.value = uv ? 1 : 0;
-		this.visible = Boolean(signals.u_show_glow?.value || signals.u_show_glow_2?.value);
 	}
 };
 /** Private shader-backed card edge. */
@@ -912,21 +958,12 @@ var UICardEdge = class extends UICardEdgeLayer {
 			zIndexOffset: -20,
 			u_edge_margin: margin,
 			u_card_corner_radius: cardCornerRadius,
-			u_edge_width: resolved.edgeWidth,
 			u_cursor_spotlight_color: resolved.spotlightColor,
-			u_cursor_radius: resolved.spotlightRadius,
-			u_cursor_spotlight_blur: resolved.spotlightBlur,
-			u_cursor_uv: new THREE.Vector2(.5, .5),
-			u_show_glow: 0,
-			u_cursor_uv_2: new THREE.Vector2(.5, .5),
-			u_show_glow_2: 0,
-			u_debug: resolved.debug ? 1 : 0,
-			u_resizable: resolved.resizable ? 1 : 0
+			u_debug: resolved.debug ? 1 : 0
 		});
 		this.name = "UICardEdge";
 		this.resizeHandle = new THREE.Object3D();
-		this.cursorLocal = [new THREE.Vector3(), new THREE.Vector3()];
-		this.cursorUV = [new THREE.Vector2(), new THREE.Vector2()];
+		this.cursors = [new CursorSlot(FIRST_CURSOR_UNIFORMS), new CursorSlot(SECOND_CURSOR_UNIFORMS)];
 		this.containsPoint = (point, padding = 0) => {
 			const size = this.size.value;
 			if (!size) return false;
@@ -945,6 +982,9 @@ var UICardEdge = class extends UICardEdgeLayer {
 		this.resizeHandle.xb = { manipulationHandle: { action: ManipulationAction.Resize } };
 		this.resizeHandle.matrixAutoUpdate = false;
 		this.resizeHandle.matrixWorldAutoUpdate = false;
+		setColor(this.material, "u_corner_color", RESIZE_CORNER_ARC_COLOR);
+		setColor(this.material, "u_glow_pressed_rim_color", EDGE_GLOW_PRESSED_RIM_COLOR);
+		setColor(this.material, "u_glow_pressed_fill_color", EDGE_GLOW_PRESSED_FILL_COLOR);
 		const baseRaycast = this.raycast.bind(this);
 		this.raycast = (raycaster, intersections) => {
 			const firstNewIntersection = intersections.length;
@@ -954,12 +994,21 @@ var UICardEdge = class extends UICardEdgeLayer {
 				const intersection = intersections[index];
 				const uv = intersection.uv;
 				if (!size || !uv || !isOuterEdgeHit(uv, size, this.margin, this._cardCornerRadius)) intersections.splice(index, 1);
-				else if (this._resizable && isCornerHit(uv, size, this.margin, this._cardCornerRadius)) {
-					this.resizeHandle.matrixWorld.copy(this.matrixWorld);
-					intersection.object = this.resizeHandle;
+				else {
+					const band = intersection;
+					band.outerBandDistance = outerBandDistance(uv, size, this.margin);
+					if (this._resizable && isCornerHit(uv, size, this.margin, this._cardCornerRadius)) {
+						this.resizeHandle.matrixWorld.copy(this.matrixWorld);
+						intersection.object = this.resizeHandle;
+					}
 				}
 			}
 		};
+	}
+	/** Detaches the edge and releases the material it owns. */
+	dispose() {
+		super.dispose();
+		this.material.dispose();
 	}
 	get cardCornerRadius() {
 		return this._cardCornerRadius;
@@ -976,9 +1025,6 @@ var UICardEdge = class extends UICardEdgeLayer {
 	}
 	setResizable(resizable) {
 		this._resizable = resizable;
-		const signal = this.properties.signal.u_resizable;
-		if (signal) signal.value = resizable ? 1 : 0;
-		setNumber(this.material, "u_resizable", resizable ? 1 : 0);
 	}
 	/** Returns the resize handle when a world point touches a resize corner. */
 	touchTarget(point) {
@@ -991,34 +1037,128 @@ var UICardEdge = class extends UICardEdgeLayer {
 		this.resizeHandle.matrixWorld.copy(this.matrixWorld);
 		return this.resizeHandle;
 	}
-	setCursorPoints(first, second) {
-		this.setCursorPoint(first, 0);
-		this.setCursorPoint(second, 1);
+	/**
+	* Updates the cursors pointing at the edge, with whether each one is
+	* holding. A cursor on a resize corner shows that corner's arc instead of
+	* the glow: the glow fades out first, and the arc appears once it is gone.
+	* Moving back to a side hides the arc at once and fades the glow in;
+	* leaving the band from a corner fades the arc out. While holding, a cursor
+	* keeps its corner arc wherever it points. A hold that starts on a side
+	* shortens and tints the glow and keeps it at the grab point; one that
+	* starts on a resize corner thins the arc.
+	*/
+	setCursorPoints(first, second, holding = NOT_HOLDING) {
+		this.setCursorPoint(first, this.cursors[0], holding[0]);
+		this.setCursorPoint(second, this.cursors[1], holding[1]);
 	}
-	setCursorPoint(point, index) {
-		if (!point || !this.size.value) {
-			this.setCursor(void 0, index);
-			return;
+	/**
+	* Advances the glow fades, leaving arc fades and press transitions, and
+	* shows arcs whose glow has faded out.
+	*/
+	update(deltaSeconds) {
+		const step = deltaSeconds / EDGE_GLOW_FADE_SECONDS;
+		const release = deltaSeconds / EDGE_GLOW_RELEASE_SECONDS;
+		for (const cursor of this.cursors) {
+			cursor.glowAlpha = approach(cursor.glowAlpha, cursor.glowShown ? 1 : 0, step);
+			setNumber(this.material, cursor.uniforms.showGlow, cursor.glowAlpha);
+			const pressed = cursor.sidePressed;
+			cursor.glowPressLength = approach(cursor.glowPressLength, pressed ? 1 : 0, pressed ? deltaSeconds / EDGE_GLOW_PRESS_LENGTH_SECONDS : release);
+			cursor.glowPressFill = approach(cursor.glowPressFill, pressed ? 1 : 0, pressed ? deltaSeconds / EDGE_GLOW_PRESS_FILL_SECONDS : release);
+			if (cursor.cornerPressed) cursor.cornerPress = approach(cursor.cornerPress, 1, deltaSeconds / RESIZE_CORNER_ARC_PRESS_SECONDS);
+			if (cursor.arcLeaveElapsed !== ARC_NOT_LEAVING) {
+				cursor.arcLeaveElapsed += deltaSeconds;
+				if (cursor.arcLeaveElapsed >= .099999) cursor.arcLeaveElapsed = ARC_NOT_LEAVING;
+			}
+			this.updatePress(cursor);
+			this.updateArc(cursor);
 		}
-		const local = this.cursorLocal[index].copy(point);
-		this.worldToLocal(local);
-		this.setCursor(this.cursorUV[index].set(local.x + .5, local.y + .5), index);
+		this.updateVisibility();
+	}
+	setCursorPoint(point, cursor, holding) {
+		const size = this.size.value;
+		const uv = point && size ? this.cursorUv(point, cursor) : void 0;
+		const onBand = uv !== void 0 && size !== void 0 && isOuterEdgeHit(uv, size, this.margin, this._cardCornerRadius);
+		const pressStarted = holding && !cursor.holding;
+		const released = !holding && cursor.holding;
+		const arcWasFull = this.arcAlpha(cursor) === 1;
+		cursor.holding = holding;
+		if (!holding || pressStarted) {
+			const onCorner = onBand && this._resizable && isCornerHit(uv, size, this.margin, this._cardCornerRadius);
+			if (onCorner) {
+				cursor.cornerSign.set(uv.x < .5 ? -1 : 1, uv.y < .5 ? -1 : 1);
+				setVector2(this.material, cursor.uniforms.cornerSign, cursor.cornerSign);
+			}
+			cursor.cornerShown = onCorner;
+		}
+		if (pressStarted) {
+			cursor.cornerPressed = cursor.cornerShown;
+			cursor.sidePressed = onBand && !cursor.cornerShown;
+		} else if (!holding) {
+			cursor.cornerPressed = false;
+			cursor.sidePressed = false;
+			cursor.cornerPress = 0;
+		}
+		cursor.glowShown = (onBand || cursor.sidePressed && !!uv) && !cursor.cornerShown;
+		if (uv && cursor.glowShown && (pressStarted || !cursor.sidePressed)) setVector2(this.material, cursor.uniforms.cursorUv, uv);
+		if (cursor.cornerShown || cursor.glowShown || released) cursor.arcLeaveElapsed = ARC_NOT_LEAVING;
+		else if (arcWasFull) cursor.arcLeaveElapsed = 0;
+		this.updatePress(cursor);
+		this.updateArc(cursor);
+		this.updateVisibility();
+	}
+	/** Writes a world point's edge UV into the cursor's scratch. */
+	cursorUv(point, cursor) {
+		const local = this.worldToLocal(cursor.local.copy(point));
+		return cursor.uv.set(local.x + .5, local.y + .5);
+	}
+	arcAlpha(cursor) {
+		if (cursor.cornerShown) return cursor.glowAlpha === 0 ? 1 : 0;
+		const elapsed = cursor.arcLeaveElapsed;
+		return elapsed === ARC_NOT_LEAVING ? 0 : Math.max(0, 1 - elapsed / RESIZE_CORNER_ARC_LEAVE_FADE_SECONDS);
+	}
+	updateArc(cursor) {
+		setNumber(this.material, cursor.uniforms.cornerAlpha, this.arcAlpha(cursor));
+	}
+	updatePress(cursor) {
+		const { uniforms } = cursor;
+		setNumber(this.material, uniforms.glowPressLength, cursor.glowPressLength);
+		setNumber(this.material, uniforms.glowPressFill, cursor.glowPressFill);
+		setNumber(this.material, uniforms.cornerPress, cursor.cornerPress);
+	}
+	updateVisibility() {
+		this.material.visible = this.cursorVisible(this.cursors[0]) || this.cursorVisible(this.cursors[1]);
+	}
+	cursorVisible(cursor) {
+		return cursor.glowAlpha > 0 || cursor.glowPressLength > 0 || cursor.glowPressFill > 0 || cursor.cornerPress > 0 || this.arcAlpha(cursor) > 0;
 	}
 };
+/** Moves `value` toward `target` by at most `step`. */
+function approach(value, target, step) {
+	return value < target ? Math.min(target, value + step) : Math.max(target, value - step);
+}
 function createUniforms() {
 	return {
 		u_edge_margin: { value: 0 },
 		u_card_corner_radius: { value: 0 },
-		u_edge_width: { value: 0 },
 		u_cursor_spotlight_color: { value: new THREE.Vector4(1, 1, 1, 1) },
-		u_cursor_radius: { value: 0 },
-		u_cursor_spotlight_blur: { value: 0 },
 		u_cursor_uv: { value: new THREE.Vector2(.5, .5) },
 		u_show_glow: { value: 0 },
+		u_glow_press_length: { value: 0 },
+		u_glow_press_fill: { value: 0 },
 		u_cursor_uv_2: { value: new THREE.Vector2(.5, .5) },
 		u_show_glow_2: { value: 0 },
+		u_glow_press_length_2: { value: 0 },
+		u_glow_press_fill_2: { value: 0 },
+		u_glow_pressed_rim_color: { value: new THREE.Vector4(1, 1, 1, 1) },
+		u_glow_pressed_fill_color: { value: new THREE.Vector4(1, 1, 1, 1) },
 		u_debug: { value: 0 },
-		u_resizable: { value: 0 }
+		u_corner_color: { value: new THREE.Vector4(1, 1, 1, 1) },
+		u_corner_sign: { value: new THREE.Vector2() },
+		u_corner_alpha: { value: 0 },
+		u_corner_press: { value: 0 },
+		u_corner_sign_2: { value: new THREE.Vector2() },
+		u_corner_alpha_2: { value: 0 },
+		u_corner_press_2: { value: 0 }
 	};
 }
 function setNumber(material, name, value) {
@@ -1032,6 +1172,11 @@ function setColor(material, name, value) {
 function setVector2(material, name, value) {
 	if (value !== void 0) material.uniforms[name].value.copy(value);
 }
+/**
+* Returns true on the band: outside the card's rounded rect and inside the
+* band's square-cornered outer box, so the far diagonal tip of each corner
+* responds too, even though the drawn band's outer corners are rounded.
+*/
 function isOuterEdgeHit(uv, size, margin, cardCornerRadius, padding = 0) {
 	const halfWidth = size[0] / 2;
 	const halfHeight = size[1] / 2;
@@ -1040,19 +1185,34 @@ function isOuterEdgeHit(uv, size, margin, cardCornerRadius, padding = 0) {
 	const innerHalfWidth = Math.max(0, halfWidth - margin);
 	const innerHalfHeight = Math.max(0, halfHeight - margin);
 	const innerRadius = Math.min(cardCornerRadius, innerHalfWidth, innerHalfHeight);
-	return roundedBoxDistance(x, y, halfWidth, halfHeight, Math.min(innerRadius + margin, halfWidth, halfHeight)) <= padding && roundedBoxDistance(x, y, innerHalfWidth, innerHalfHeight, innerRadius) >= -padding;
+	return Math.max(Math.abs(x) - halfWidth, Math.abs(y) - halfHeight) <= padding && roundedBoxDistance(x, y, innerHalfWidth, innerHalfHeight, innerRadius) >= -padding;
 }
 /**
-* Returns true inside the band's corner regions. Each region covers the rounded
-* corner arc plus one margin width along both adjoining sides.
+* Returns how far outside the card a point on the band is, in layout pixels,
+* so overlapping bands can favor the nearer card.
+*/
+function outerBandDistance(uv, size, margin) {
+	const halfWidth = size[0] / 2;
+	const halfHeight = size[1] / 2;
+	const x = Math.abs(uv.x * size[0] - halfWidth) - (halfWidth - margin);
+	const y = Math.abs(uv.y * size[1] - halfHeight) - (halfHeight - margin);
+	return Math.max(0, x, y);
+}
+/**
+* Returns true inside the band's corner regions. Each region reaches
+* RESIZE_CORNER_LENGTH along both adjoining sides from the card edge, and at
+* least past the rounded corner, but at most MAX_RESIZE_CORNER_FRACTION of
+* each half side of the card.
 */
 function isCornerHit(uv, size, margin, cardCornerRadius) {
 	const halfWidth = size[0] / 2;
 	const halfHeight = size[1] / 2;
-	const extent = Math.min(cardCornerRadius, Math.max(0, halfWidth - margin), Math.max(0, halfHeight - margin)) + 2 * margin;
+	const innerHalfWidth = Math.max(0, halfWidth - margin);
+	const innerHalfHeight = Math.max(0, halfHeight - margin);
+	const extent = margin + Math.max(Math.min(cardCornerRadius, innerHalfWidth, innerHalfHeight), 45);
 	const x = Math.abs(uv.x * size[0] - halfWidth);
 	const y = Math.abs(uv.y * size[1] - halfHeight);
-	return x >= halfWidth - Math.min(extent, halfWidth * .5) && y >= halfHeight - Math.min(extent, halfHeight * .5);
+	return x >= halfWidth - Math.min(extent, margin + innerHalfWidth * .5) && y >= halfHeight - Math.min(extent, margin + innerHalfHeight * .5);
 }
 function roundedBoxDistance(x, y, halfWidth, halfHeight, radius) {
 	const qx = Math.abs(x) - halfWidth + radius;
@@ -1407,6 +1567,172 @@ function glyphProperties(properties) {
 		pointerEvents: "none"
 	};
 }
+const LIST_OFFSET = "110%";
+const LIST_CORNER_RADIUS = 12;
+const ICON_SIZE = 20;
+const svg = (path) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#ffffff" d="${path}"/></svg>`;
+const CHEVRON_DOWN = svg("M4.6 8.2 12 15.6l7.4-7.4 1.4 1.4-8.8 8.8-8.8-8.8z");
+const CHEVRON_UP = svg("M4.6 15.8 12 8.4l7.4 7.4 1.4-1.4L12 5.6l-8.8 8.8z");
+const CHECK = svg("M3.4 12.6 4.8 11.2l4.4 4.4 10-10 1.4 1.4-11.4 11.4z");
+const LABEL_ALIGN = { verticalAlign: "top" };
+const BELOW = {
+	positionTop: LIST_OFFSET,
+	positionBottom: void 0
+};
+const ABOVE = {
+	positionTop: void 0,
+	positionBottom: LIST_OFFSET
+};
+const edgePoint = new THREE.Vector3();
+/**
+* Private trigger content and option list of a UIDropdown. Option nodes mount
+* inside `list`, which is absolutely positioned against the trigger, so the
+* open list never changes the card layout.
+*/
+var DropdownPresentation = class {
+	constructor(dropdown, trigger) {
+		this.dropdown = dropdown;
+		this.trigger = trigger;
+		this.above = false;
+		this.label = new Text({
+			text: "",
+			flexShrink: 1,
+			pointerEvents: "none",
+			...LABEL_ALIGN
+		});
+		this.label.name = "UIDropdownLabel";
+		this.chevron = new MergedSvg({
+			content: CHEVRON_DOWN,
+			width: ICON_SIZE,
+			height: ICON_SIZE,
+			flexShrink: 0,
+			pointerEvents: "none"
+		});
+		this.chevron.name = "UIDropdownChevron";
+		this.list = new GradientPanel({
+			...BELOW,
+			positionType: "absolute",
+			positionLeft: 0,
+			minWidth: "100%",
+			flexDirection: "column",
+			alignItems: "stretch",
+			cornerRadius: LIST_CORNER_RADIUS,
+			strokeWidth: 1,
+			visibility: "hidden",
+			pointerEvents: "none"
+		});
+		this.list.name = "UIDropdownList";
+		trigger.add(this.label, this.chevron, this.list);
+	}
+	commit(theme, color, renderOrder) {
+		const { colors } = theme;
+		const dropdown = this.dropdown;
+		const chosen = dropdown.options.find((option) => option.value === dropdown.value);
+		const textColor = color ?? colors.text;
+		this.label.setProperties({
+			text: chosen?.label ?? dropdown.placeholder,
+			color: normalizeAlphaHexColor(chosen || dropdown.disabled ? textColor : colors.secondaryText)
+		});
+		this.chevron.setProperties({
+			content: dropdown.open ? CHEVRON_UP : CHEVRON_DOWN,
+			color: normalizeAlphaHexColor(textColor)
+		});
+		const { color: surface } = parseColorWithAlpha(colors.surface);
+		this.list.setProperties({
+			fillColor: `#${surface.getHexString()}`,
+			strokeColor: colors.outline,
+			visibility: dropdown.open ? void 0 : "hidden",
+			renderOrder: renderOrder === void 0 ? void 0 : renderOrder + 1e5
+		});
+		this.syncZIndex();
+	}
+	/** Opens the list above the trigger when it would pass the root's bottom. */
+	afterLayout() {
+		this.syncZIndex();
+		const above = this.opensAbove();
+		if (above === void 0 || above === this.above) return;
+		this.above = above;
+		this.list.setProperties(above ? ABOVE : BELOW);
+	}
+	dispose() {
+		for (const node of [
+			this.label,
+			this.chevron,
+			this.list
+		]) {
+			node.removeFromParent();
+			node.dispose();
+		}
+	}
+	/**
+	* Keeps the list one uikit zIndex step above its trigger. uikit zIndex is
+	* absolute, not relative to the parent, and each step also biases hit
+	* distance by 1 cm, so a fixed value falls under a trigger inside a stacked
+	* overlay or panel. The list is mounted before this first runs: a
+	* GradientPanel built detached with a zIndex stopped later siblings from
+	* drawing while the list was hidden.
+	*/
+	syncZIndex() {
+		const zIndex = (this.trigger.orderInfo.peek()?.majorIndex ?? 0) + 1;
+		if (zIndex === this.zIndex) return;
+		this.zIndex = zIndex;
+		this.list.setProperties({ zIndex });
+	}
+	opensAbove() {
+		const trigger = this.trigger.globalPanelMatrix.peek();
+		const list = this.list.globalPanelMatrix.peek();
+		const root = this.trigger.root.peek().component.globalPanelMatrix.peek();
+		if (!trigger || !list || !root) return void 0;
+		const triggerTop = edgeY(trigger, .5);
+		const triggerHeight = triggerTop - edgeY(trigger, -.5);
+		const listHeight = edgeY(list, .5) - edgeY(list, -.5);
+		const gap = triggerHeight * .1;
+		const roomBelow = triggerTop - triggerHeight - gap - edgeY(root, -.5);
+		const roomAbove = edgeY(root, .5) - triggerTop - gap;
+		return listHeight > roomBelow && roomAbove > roomBelow + gap;
+	}
+};
+/** Adds the check mark and label of one option row. */
+function createDropdownOptionContent(row) {
+	const check = new MergedSvg({
+		content: CHECK,
+		width: ICON_SIZE,
+		height: ICON_SIZE,
+		flexShrink: 0,
+		pointerEvents: "none"
+	});
+	check.name = "UIDropdownCheck";
+	const label = new Text({
+		text: "",
+		flexShrink: 1,
+		pointerEvents: "none",
+		...LABEL_ALIGN
+	});
+	label.name = "UIDropdownOptionLabel";
+	row.add(check, label);
+	return {
+		update: (option, theme, color) => {
+			const { colors } = theme;
+			check.setProperties({
+				color: normalizeAlphaHexColor(option.disabled ? colors.disabledText : colors.primary),
+				visibility: option.checked ? void 0 : "hidden"
+			});
+			label.setProperties({
+				text: option.label,
+				color: normalizeAlphaHexColor(color ?? colors.text)
+			});
+		},
+		dispose: () => {
+			for (const node of [check, label]) {
+				node.removeFromParent();
+				node.dispose();
+			}
+		}
+	};
+}
+function edgeY(matrix, y) {
+	return edgePoint.set(0, y, 0).applyMatrix4(matrix).y;
+}
 //#endregion
 //#region src/ui/internal/ScrollViewPresentation.ts
 /** Keeps scroll clipping inside the decorative shell instead of clipping its shadows. */
@@ -1470,7 +1796,10 @@ var ScrollViewPresentation = class {
 			gapRow: properties.rowGap ?? properties.gap,
 			gapColumn: properties.columnGap ?? properties.gap
 		});
-		this.viewport.setProperties({ scrollbarColor: properties.color ?? "#888888" });
+		this.viewport.setProperties({
+			flexBasis: properties.height === "auto" ? "auto" : 0,
+			scrollbarColor: properties.color ?? "#888888"
+		});
 	}
 	afterLayout() {
 		const size = this.viewport.size.peek();
@@ -1493,7 +1822,7 @@ function scrollbarHit(viewport, point) {
 	const size = viewport.size.peek();
 	const maximum = viewport.maxScrollPosition.peek()[1];
 	if (!size || maximum === void 0 || maximum <= 0) return void 0;
-	const width = viewport.properties.peek().scrollbarWidth;
+	const width = Number.parseFloat(String(viewport.properties.peek().scrollbarWidth ?? 0));
 	const [top, right, bottom] = viewport.borderInset.peek() ?? [
 		0,
 		0,
@@ -1557,7 +1886,7 @@ var UIHitRegion = class {
 	}
 	available() {
 		const size = this.node.size.peek();
-		return Boolean(this.node.visible && this.node.displayed.peek() && !this.node.isClipped.peek() && size && size[0] > 0 && size[1] > 0);
+		return Boolean(this.node.isVisible.peek() && size && size[0] > 0 && size[1] > 0);
 	}
 	planes() {
 		return this.node.parentContainer.peek()?.clippingRect.peek()?.planes ?? [];
@@ -2208,6 +2537,17 @@ const CARD_SIZE_PROPERTY_KEYS = /* @__PURE__ */ new Set([
 	"sizeX",
 	"sizeY"
 ]);
+const TOGGLE_WIDTH = 96;
+const TOGGLE_HEIGHT = 36;
+const TOGGLE_CORNER_RADIUS = 8;
+const TOGGLE_TRACK_COLOR = "rgba(225, 226, 232, 0.16)";
+const TOGGLE_HOVER_TRACK_COLOR = "rgba(225, 226, 232, 0.24)";
+const TOGGLE_ACTIVE_TRACK_COLOR = "rgba(225, 226, 232, 0.32)";
+const TOGGLE_DISABLED_TRACK_COLOR = "rgba(225, 226, 232, 0.06)";
+const TOGGLE_SELECTED_LABEL_COLOR = "#3f4753";
+const TOGGLE_DISABLED_SELECTED_LABEL_COLOR = "#2b2f36";
+const TOGGLE_UNSELECTED_LABEL_COLOR = "#c4c6cc";
+const PROGRESS_HEIGHT = 10;
 const imageTextureLoader = new THREE.TextureLoader();
 var UIKitMount = class {
 	constructor(root, icons) {
@@ -2287,9 +2627,11 @@ var UIKitMount = class {
 	validate() {
 		const issues = [];
 		for (const [element, node] of this.binding?.elementNodes() ?? []) {
+			const hiddenFromLayout = isDisplayNone(element, node);
 			const size = node.size.peek();
 			const center = node.relativeCenter.peek();
 			if (!validPair(size) || node.parentContainer.peek() && !validPair(center)) {
+				if (hiddenFromLayout && element !== this.root) continue;
 				issues.push({
 					code: "invalid-layout",
 					severity: "error",
@@ -2298,6 +2640,7 @@ var UIKitMount = class {
 				});
 				continue;
 			}
+			if (hiddenFromLayout) continue;
 			if (element instanceof UIText && node.isClipped.peek() && !hasScrollAncestor(element)) issues.push({
 				code: "text-clipped",
 				severity: "error",
@@ -2359,7 +2702,9 @@ var UIKitMount = class {
 	* that no longer fits overflows and narrows the search.
 	*/
 	measureCardMinContentWidth(card) {
-		const current = card.size.width / card.pixelSize;
+		const resolvedWidth = card.size.width === "auto" ? getResolvedUICardSize(card)?.width : card.size.width;
+		if (resolvedWidth === void 0) return void 0;
+		const current = resolvedWidth / card.pixelSize;
 		if (!(current > 0)) return void 0;
 		if (this.cachedMinContentWidth !== void 0 && this.cachedMinContentWidth <= current * card.pixelSize) return this.cachedMinContentWidth;
 		const width = this.withAutoHeightLayout((yoga) => {
@@ -2396,6 +2741,7 @@ var UIKitMount = class {
 		} finally {
 			yoga.setWidth(yogaDimension(previousWidth));
 			yoga.setHeight(yogaDimension(previousHeight));
+			yoga.calculateLayout(void 0, void 0);
 		}
 	}
 	updateViewport(viewport) {
@@ -2450,6 +2796,7 @@ const YOGA_UNIT_PERCENT = 2;
 const YOGA_UNIT_AUTO = 3;
 const YOGA_EDGE_LEFT = 0;
 const YOGA_EDGE_RIGHT = 2;
+const YOGA_DISPLAY_NONE = 1;
 const YOGA_POSITION_ABSOLUTE = 2;
 const OVERFLOW_TOLERANCE = .5;
 const MIN_WIDTH_SEARCH_PRECISION = 1;
@@ -2459,7 +2806,7 @@ function yogaContentOverflows(node) {
 	const right = node.getComputedWidth() - node.getComputedPadding(YOGA_EDGE_RIGHT) - node.getComputedBorder(YOGA_EDGE_RIGHT) + OVERFLOW_TOLERANCE;
 	for (let index = 0; index < node.getChildCount(); index++) {
 		const child = node.getChild(index);
-		if (child.getPositionType() === YOGA_POSITION_ABSOLUTE) continue;
+		if (child.getDisplay() === YOGA_DISPLAY_NONE || child.getPositionType() === YOGA_POSITION_ABSOLUTE) continue;
 		const childLeft = child.getComputedLeft();
 		if (childLeft < left || childLeft + child.getComputedWidth() > right) return true;
 		if (yogaContentOverflows(child)) return true;
@@ -2483,6 +2830,8 @@ var UIKitNodeBinding = class UIKitNodeBinding {
 		this.children = /* @__PURE__ */ new Map();
 		this.childOrder = [];
 		this.cursorPoints = [new THREE.Vector3(), new THREE.Vector3()];
+		this.cursorPresent = [false, false];
+		this.cursorHolding = [false, false];
 		this.notifyResource = () => {
 			if (!this.disposed) this.enqueue(() => this.resourceRevision++);
 		};
@@ -2505,6 +2854,7 @@ var UIKitNodeBinding = class UIKitNodeBinding {
 		else this.node = new Container(toContainerProperties(properties));
 		if (element instanceof UIScrollView && this.node instanceof Container) this.scrollView = new ScrollViewPresentation(element, this.node);
 		if (element instanceof UITextInput && this.node instanceof Container) this.textInput = new TextFieldPresentation(element, this.node, this.notifyResource);
+		if (element instanceof UIDropdown && this.node instanceof Container) this.dropdown = new DropdownPresentation(element, this.node);
 		this.hitRegion = new UIHitRegion(this.node);
 		this.unregisterPresentationObject = registerUIPresentationObject(this.element, this.node, this.hitRegion.bounds);
 		this.baseProperties = properties;
@@ -2522,7 +2872,7 @@ var UIKitNodeBinding = class UIKitNodeBinding {
 	}
 	reconcileTree(context) {
 		if (!isContainerNode(this.node)) return;
-		const content = this.scrollView?.content ?? this.node;
+		const content = this.scrollView?.content ?? this.dropdown?.list ?? this.node;
 		const nextOrder = this.element.children.filter(isUIElement);
 		const next = /* @__PURE__ */ new Map();
 		for (const child of nextOrder) {
@@ -2547,60 +2897,98 @@ var UIKitNodeBinding = class UIKitNodeBinding {
 			this.node.add(this.edge);
 		}
 	}
-	/** Returns whether physical hit mappings or layout content changed. */
+	/** Returns whether physical hit mappings, layout content, or node instance changed. */
 	commit(context) {
 		if (this.disposed) return {
 			hitMappingsChanged: false,
-			contentChanged: false
+			contentChanged: false,
+			nodeReplaced: false
 		};
-		const order = context.rootStack === void 0 ? void 0 : context.rootStack + Number(this.element.style.zIndex ?? 0) * 1e3 + context.sequence.value++;
+		const order = context.rootStack === void 0 ? void 0 : context.rootStack + stackZIndex(this.element) * 1e3 + context.sequence.value++;
 		const orderChanged = order !== this.renderOrder;
 		const revision = getUIRevision(this.element);
 		const nextPointerEvents = this.element.xb?.pointerEvents;
-		const needsProperties = revision !== this.revision || context.theme !== this.theme || orderChanged || nextPointerEvents !== this.pointerEvents || this.resourceRevision !== this.appliedResourceRevision;
+		const visible = this.element.visible;
+		const checked = isChecked(this.element);
+		const nextClusterKey = clusterContextKey(this.element, context.theme);
+		const needsProperties = revision !== this.revision || context.theme !== this.theme || orderChanged || nextPointerEvents !== this.pointerEvents || this.resourceRevision !== this.appliedResourceRevision || checked !== this.checked || nextClusterKey !== this.clusterKey || visible !== this.visible && !hidesWithMount(this.element);
 		let hitMappingsChanged = orderChanged;
 		let contentChanged = false;
+		let nodeReplaced = false;
 		if (needsProperties) {
 			const base = baseState(this.element);
 			this.renderOrder = order;
 			const properties = this.propertiesFor(context, base, order);
 			const changed = changedProperties(this.presentedProperties, properties);
 			contentChanged = !(this.element instanceof UICard) || Object.keys(changed).some((key) => !CARD_SIZE_PROPERTY_KEYS.has(key));
-			this.applyProperties(properties);
+			if (this.element instanceof UIPanel && this.node instanceof Container && !(this.node instanceof GradientPanel) && requiresGradientPanel(this.element, properties)) {
+				this.upgradePanelToGradientNode(properties);
+				hitMappingsChanged = true;
+				nodeReplaced = true;
+			} else this.applyProperties(properties);
 			this.baseProperties = properties;
 			this.presentedProperties = properties;
 			this.presentationKey = stateKey(base);
 			this.revision = revision;
 			this.theme = context.theme;
 			this.pointerEvents = nextPointerEvents;
+			this.visible = visible;
+			this.checked = checked;
+			this.clusterKey = nextClusterKey;
 			this.appliedResourceRevision = this.resourceRevision;
 			this.ensurePrivateNodes(context.theme);
 			this.scrollView?.commit(this.contentProperties);
 			this.textInput?.commit(context.theme);
 			if (this.syncEdge(properties)) hitMappingsChanged = true;
 		}
-		this.node.visible = this.element.visible;
+		this.node.visible = visible;
 		this.syncImage();
 		this.setHitEnabled(this.baseProperties);
+		let childNodeReplaced = false;
 		for (const child of this.childOrder) {
 			const childResult = this.children.get(child).commit(context);
 			if (childResult.hitMappingsChanged) hitMappingsChanged = true;
 			if (childResult.contentChanged) contentChanged = true;
+			if (childResult.nodeReplaced) childNodeReplaced = true;
+		}
+		if (childNodeReplaced && isContainerNode(this.node)) {
+			const content = this.scrollView?.content ?? this.dropdown?.list ?? this.node;
+			for (const child of this.childOrder) content.add(this.children.get(child).node);
+			if (this.edge) {
+				this.edge.removeFromParent();
+				this.node.add(this.edge);
+			}
 		}
 		return {
 			hitMappingsChanged,
-			contentChanged
+			contentChanged,
+			nodeReplaced
 		};
 	}
 	present(stateFor) {
 		if (this.disposed) return;
 		const rawState = stateFor(this.element, this.edge ? this.cursorPoints : void 0);
+		let { hovered, active } = rawState;
+		const { disabled } = rawState;
+		this.cursorPresent[0] = rawState.cursorPresent?.[0] ?? false;
+		this.cursorPresent[1] = rawState.cursorPresent?.[1] ?? false;
+		this.cursorHolding[0] = rawState.cursorSelecting?.[0] ?? active;
+		this.cursorHolding[1] = rawState.cursorSelecting?.[1] ?? active;
+		if (this.dropdown) for (const option of this.childOrder) {
+			const optionState = stateFor(option);
+			if (optionState.hovered) hovered = false;
+			if (optionState.active) active = false;
+		}
 		const focused = this.element instanceof UITextInput && this.element.focused;
-		const key = Number(rawState.hovered) | Number(rawState.active) << 1 | Number(rawState.disabled) << 2 | Number(focused) << 3;
+		const checked = isChecked(this.element);
+		const key = Number(hovered) | Number(active) << 1 | Number(disabled) << 2 | Number(focused) << 3 | Number(checked) << 4;
 		if (key !== this.presentationKey) {
 			const state = {
-				...rawState,
-				focused
+				hovered,
+				active,
+				disabled,
+				focused,
+				checked
 			};
 			const context = {
 				theme: this.theme,
@@ -2615,7 +3003,7 @@ var UIKitNodeBinding = class UIKitNodeBinding {
 			this.scrollView?.commit(this.contentProperties);
 			this.textInput?.commit(this.theme);
 		}
-		this.edge?.setCursorPoints(rawState.cursorPointCount > 0 ? this.cursorPoints[0] : void 0, rawState.cursorPointCount > 1 ? this.cursorPoints[1] : void 0);
+		this.edge?.setCursorPoints(this.cursorPresent[0] ? this.cursorPoints[0] : void 0, this.cursorPresent[1] ? this.cursorPoints[1] : void 0, this.cursorHolding);
 		for (const child of this.childOrder) this.children.get(child).present(stateFor);
 	}
 	hitMappings() {
@@ -2647,6 +3035,8 @@ var UIKitNodeBinding = class UIKitNodeBinding {
 	}
 	afterLayout(deltaSeconds) {
 		this.scrollView?.afterLayout();
+		this.dropdown?.afterLayout();
+		this.edge?.update(deltaSeconds);
 		this.textInput?.update(deltaSeconds);
 		for (const child of this.childOrder) this.children.get(child).afterLayout(deltaSeconds);
 	}
@@ -2668,6 +3058,10 @@ var UIKitNodeBinding = class UIKitNodeBinding {
 		this.buttonLabel?.removeFromParent();
 		this.buttonLabel?.dispose();
 		this.sliderContent?.dispose();
+		this.toggleContent?.dispose();
+		this.progressContent?.dispose();
+		this.dropdown?.dispose();
+		this.dropdownOption?.dispose();
 		this.scrollView?.dispose();
 		this.textInput?.dispose();
 		if (this.ownsImageTexture) this.imageTexture?.dispose();
@@ -2678,6 +3072,7 @@ var UIKitNodeBinding = class UIKitNodeBinding {
 	propertiesFor(context, state, renderOrder) {
 		const resolvedStyle = resolveStyle(this.element, state, context.theme);
 		const style = toUIKitStyle(resolvedStyle);
+		if (!this.element.visible && !hidesWithMount(this.element)) style.visibility = "hidden";
 		if (renderOrder !== void 0) {
 			style.depthTest = false;
 			style.depthWrite = false;
@@ -2693,13 +3088,16 @@ var UIKitNodeBinding = class UIKitNodeBinding {
 		if (kind === "image") {
 			const { cornerRadius: rawCornerRadius, ...imageStyle } = style;
 			const cornerRadius = numericCornerRadius(rawCornerRadius);
+			const hasExplicitWidth = imageStyle.width !== void 0 && imageStyle.width !== "auto";
+			const hasExplicitHeight = imageStyle.height !== void 0 && imageStyle.height !== "auto";
 			return {
 				...imageStyle,
+				...hasExplicitWidth && hasExplicitHeight && imageStyle.objectFit !== "contain" ? { keepAspectRatio: false } : {},
 				...imageStyle.color === void 0 ? {} : { color: normalizeAlphaHexColor(imageStyle.color) },
-				borderTopLeftRadius: cornerRadius,
-				borderTopRightRadius: cornerRadius,
-				borderBottomLeftRadius: cornerRadius,
-				borderBottomRightRadius: cornerRadius,
+				borderTopLeftRadius: imageStyle.borderTopLeftRadius !== void 0 ? numericCornerRadius(imageStyle.borderTopLeftRadius) : cornerRadius,
+				borderTopRightRadius: imageStyle.borderTopRightRadius !== void 0 ? numericCornerRadius(imageStyle.borderTopRightRadius) : cornerRadius,
+				borderBottomLeftRadius: imageStyle.borderBottomLeftRadius !== void 0 ? numericCornerRadius(imageStyle.borderBottomLeftRadius) : cornerRadius,
+				borderBottomRightRadius: imageStyle.borderBottomRightRadius !== void 0 ? numericCornerRadius(imageStyle.borderBottomRightRadius) : cornerRadius,
 				pointerEvents: this.element.xb?.pointerEvents ?? "auto"
 			};
 		}
@@ -2723,7 +3121,7 @@ var UIKitNodeBinding = class UIKitNodeBinding {
 				gapColumn: 0
 			});
 		}
-		return panelDefaults(this.element, context.theme, style);
+		return panelDefaults(this.element, context.theme, style, state);
 	}
 	applyProperties(properties) {
 		const changed = changedProperties(this.presentedProperties, properties);
@@ -2741,6 +3139,19 @@ var UIKitNodeBinding = class UIKitNodeBinding {
 		if (kind === "slider") {
 			this.sliderContent ??= createSliderContent(this.node);
 			this.sliderContent.update(this.element, theme);
+		}
+		if (kind === "toggle") {
+			this.toggleContent ??= createToggleContent(this.node);
+			this.toggleContent.update(this.element, theme, this.presentedProperties);
+		}
+		if (kind === "progress") {
+			this.progressContent ??= createProgressContent(this.node);
+			this.progressContent.update(this.element, theme, this.presentedProperties);
+		}
+		this.dropdown?.commit(theme, this.presentedProperties.color, this.renderOrder);
+		if (kind === "dropdownOption") {
+			this.dropdownOption ??= createDropdownOptionContent(this.node);
+			this.dropdownOption.update(this.element, theme, this.presentedProperties.color);
 		}
 	}
 	updateButtonContent(theme) {
@@ -2783,7 +3194,7 @@ var UIKitNodeBinding = class UIKitNodeBinding {
 	}
 	syncEdge(properties) {
 		if (!isContainerNode(this.node)) return false;
-		const options = getUIElementKind(this.element) === "card" ? getUICardEdgeOptions(this.element) : void 0;
+		const options = this.element instanceof UICard ? getUICardEdgeOptions(this.element) : void 0;
 		if (!options && this.edge) {
 			this.edge.removeFromParent();
 			this.edge.dispose();
@@ -2823,6 +3234,7 @@ var UIKitNodeBinding = class UIKitNodeBinding {
 		imageTextureLoader.loadAsync(source).then((texture) => {
 			texture.colorSpace = THREE.SRGBColorSpace;
 			texture.matrixAutoUpdate = false;
+			if (texture.image && typeof texture.image === "object") normalizeSourceImageSize(texture.image);
 			if (this.disposed) {
 				texture.dispose();
 				return;
@@ -2848,9 +3260,25 @@ var UIKitNodeBinding = class UIKitNodeBinding {
 		node.texture.value = texture;
 		if (previousOwned && previous && previous !== texture) previous.dispose();
 	}
+	upgradePanelToGradientNode(properties) {
+		const parent = this.node.parent;
+		const oldNode = this.node;
+		const nextNode = new GradientPanel(properties);
+		for (const child of this.childOrder) nextNode.add(this.children.get(child).node);
+		this.unregisterPresentationObject();
+		oldNode.removeFromParent();
+		oldNode.dispose();
+		this.node = nextNode;
+		this.hitRegion = new UIHitRegion(nextNode);
+		this.unregisterPresentationObject = registerUIPresentationObject(this.element, nextNode, this.hitRegion.bounds);
+		this.pointerEvents = void 0;
+		this.hitEnabled = void 0;
+		parent?.add(nextNode);
+		if (this.renderOrder !== void 0) nextNode.renderOrder = this.renderOrder;
+	}
 	setHitEnabled(properties) {
 		const kind = getUIElementKind(this.element);
-		const blocksHits = kind === "button" || kind === "slider" || kind === "scroll" || kind === "input" || !isTransparent(properties.fillColor);
+		const blocksHits = kind === "button" || kind === "slider" || kind === "toggle" || kind === "dropdown" || kind === "dropdownOption" || kind === "scroll" || kind === "input" || !isTransparent(properties.fillColor);
 		const pointerEvents = this.element.xb?.pointerEvents;
 		const enabled = blocksHits && pointerEvents !== "none";
 		if (pointerEvents === this.pointerEvents && enabled === this.hitEnabled) return;
@@ -2915,6 +3343,15 @@ function fitTexture(source, fit) {
 function isContainerNode(node) {
 	return node instanceof Container || node instanceof GradientPanel;
 }
+function isDisplayNone(element, node) {
+	if (node.properties.peek().display === "none") return true;
+	let current = element;
+	while (current && isUIElement(current)) {
+		if (current.style.display === "none") return true;
+		current = current.parent;
+	}
+	return false;
+}
 function hasScrollAncestor(element) {
 	let parent = element.parent;
 	while (parent) {
@@ -2929,8 +3366,29 @@ function baseState(element) {
 		active: false,
 		disabled: getSemanticControl(element)?.isDisabled() ?? false,
 		focused: element instanceof UITextInput && element.focused,
-		cursorPointCount: 0
+		checked: isChecked(element)
 	};
+}
+/** A checked toggle, or the option row of a dropdown's current value. */
+function isChecked(element) {
+	const kind = getUIElementKind(element);
+	return kind === "toggle" && element.checked || kind === "dropdownOption" && element.checked;
+}
+function hidesWithMount(element) {
+	const kind = getUIElementKind(element);
+	return kind === "card" || kind === "overlay";
+}
+/** Lifts a dropdown's internal scroll view and option rows above its list. */
+function stackZIndex(element) {
+	const zIndex = Number(element.style.zIndex ?? 0);
+	if (getUIElementKind(element) !== "dropdownOption" && !(element.parent instanceof UIDropdown)) return zIndex;
+	return zIndex + dropdownZIndex(element) + 100;
+}
+/** The zIndex of the dropdown whose list contains an element. */
+function dropdownZIndex(element) {
+	let node = element.parent;
+	while (node && !(node instanceof UIDropdown)) node = node.parent;
+	return node instanceof UIDropdown ? Number(node.style.zIndex ?? 0) : 0;
 }
 function setPhysicalHitEnabled(object, enabled) {
 	object.xb ??= {};
@@ -2952,10 +3410,12 @@ function resolvedOpacity(value) {
 }
 function resolveStyle(element, state, theme) {
 	const kind = getUIElementKind(element);
+	const panelDefaultsStyle = panelAppearanceDefaults(element, state, theme);
 	const surfaceStyle = hasSurfaceAppearance(element) ? theme.styles?.surface ?? {} : {};
 	const themeStyle = kind === "card" || kind === "overlay" ? {} : theme.styles?.[kind] ?? {};
 	const style = element.style;
 	return {
+		...panelDefaultsStyle,
 		...kind === "input" ? {
 			backgroundColor: theme.colors.raisedSurface,
 			borderColor: state.focused ? theme.colors.primary : theme.colors.outline,
@@ -2964,9 +3424,12 @@ function resolveStyle(element, state, theme) {
 			fontSize: 24,
 			padding: 8
 		} : {},
+		...dropdownDefaults(element, state, theme),
 		...surfaceStyle,
 		...themeStyle,
 		...style,
+		...state.checked ? themeStyle[":checked"] : void 0,
+		...state.checked ? style[":checked"] : void 0,
 		...state.hovered ? surfaceStyle?.[":hover"] : void 0,
 		...state.hovered ? themeStyle[":hover"] : void 0,
 		...state.hovered ? style[":hover"] : void 0,
@@ -2980,8 +3443,108 @@ function resolveStyle(element, state, theme) {
 		...state.focused ? style[":focus"] : void 0
 	};
 }
+function panelAppearanceDefaults(element, state, theme) {
+	const parentIsCluster = element.parent instanceof UIPanel && element.parent.appearance === "cluster";
+	const defaults = {};
+	if (element instanceof UIPanel) {
+		if (element.appearance === "cluster") {
+			defaults.width = "100%";
+			defaults.flexDirection = "column";
+			defaults.gap = 4;
+		} else if (element.appearance === "raised" || parentIsCluster) {
+			defaults.width = "100%";
+			defaults.padding = 16;
+			defaults.backgroundColor = theme.colors.raisedSurface;
+			if (!parentIsCluster) defaults.borderRadius = Math.min(16, theme.borderRadius);
+		}
+	}
+	if (parentIsCluster && (element instanceof UIPanel || element instanceof UIButton) && !hasExplicitBorderRadius(element.style, state)) {
+		const clusterCorners = clusterChildCornerDefaults(element, element.parent, theme);
+		if (clusterCorners) Object.assign(defaults, clusterCorners);
+	}
+	return defaults;
+}
+function getVisibleClusterItems(parent) {
+	return parent.children.filter((child) => isUIElement(child) && child.visible && child.style.display !== "none");
+}
+function resolveClusterDirection(parent, theme) {
+	return parent.style.flexDirection ?? theme.styles?.panel?.flexDirection ?? "column";
+}
+function clusterChildCornerDefaults(element, parent, theme) {
+	const visibleItems = getVisibleClusterItems(parent);
+	const index = visibleItems.indexOf(element);
+	if (index === -1) return void 0;
+	let isFirst = index === 0;
+	let isLast = index === visibleItems.length - 1;
+	const direction = resolveClusterDirection(parent, theme);
+	if (direction.endsWith("-reverse")) [isFirst, isLast] = [isLast, isFirst];
+	const outerR = Math.min(16, theme.borderRadius);
+	const innerR = 4;
+	if (direction === "row" || direction === "row-reverse") {
+		const leftR = isFirst ? outerR : innerR;
+		const rightR = isLast ? outerR : innerR;
+		return {
+			borderTopLeftRadius: leftR,
+			borderBottomLeftRadius: leftR,
+			borderTopRightRadius: rightR,
+			borderBottomRightRadius: rightR
+		};
+	}
+	const topR = isFirst ? outerR : innerR;
+	const botR = isLast ? outerR : innerR;
+	return {
+		borderTopLeftRadius: topR,
+		borderTopRightRadius: topR,
+		borderBottomLeftRadius: botR,
+		borderBottomRightRadius: botR
+	};
+}
+function clusterContextKey(element, theme) {
+	if (!(element.parent instanceof UIPanel) || element.parent.appearance !== "cluster") return;
+	const visibleItems = getVisibleClusterItems(element.parent);
+	const index = visibleItems.indexOf(element);
+	const direction = resolveClusterDirection(element.parent, theme);
+	if (index === -1) return `${direction}:hidden`;
+	return `${direction}:${index === 0}:${index === visibleItems.length - 1}`;
+}
+function hasExplicitBorderRadius(style, state) {
+	return Boolean(style.borderRadius !== void 0 || state.checked && style[":checked"]?.borderRadius !== void 0 || state.hovered && style[":hover"]?.borderRadius !== void 0 || state.active && style[":active"]?.borderRadius !== void 0 || state.disabled && style[":disabled"]?.borderRadius !== void 0 || state.focused && style[":focus"]?.borderRadius !== void 0);
+}
+/** Built-in dropdown look, below theme and element styles like input's. */
+function dropdownDefaults(element, state, theme) {
+	const { colors } = theme;
+	if (element instanceof UIDropdown) return {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "space-between",
+		gap: 12,
+		paddingTop: 10,
+		paddingBottom: 10,
+		paddingLeft: 16,
+		paddingRight: 12,
+		backgroundColor: element.disabled ? colors.disabledSurface : colors.raisedSurface,
+		borderColor: element.open || state.hovered && !state.disabled ? colors.primary : colors.outline,
+		borderWidth: 1,
+		borderRadius: 8,
+		fontSize: 24,
+		color: element.disabled ? colors.disabledText : colors.text
+	};
+	if (element instanceof UIDropdownOption) return {
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 10,
+		paddingTop: 10,
+		paddingBottom: 10,
+		paddingLeft: 12,
+		paddingRight: 20,
+		borderRadius: 8,
+		color: element.disabled ? colors.disabledText : colors.text,
+		...state.hovered && !state.disabled ? { backgroundColor: colors.raisedSurface } : {}
+	};
+	return {};
+}
 function stateKey(state) {
-	return Number(state.hovered) | Number(state.active) << 1 | Number(state.disabled) << 2 | Number(state.focused) << 3;
+	return Number(state.hovered) | Number(state.active) << 1 | Number(state.disabled) << 2 | Number(state.focused) << 3 | Number(state.checked) << 4;
 }
 function isTransparent(color) {
 	if (color === void 0 || color === "transparent") return true;
@@ -3006,6 +3569,7 @@ function paintVisible(color, width) {
 */
 function requiresGradientPanel(element, properties) {
 	if (element instanceof GradientPanel) return true;
+	if (element instanceof UIDropdownOption) return true;
 	if (paintVisible(properties.fillColor ?? properties.backgroundColor)) return true;
 	const stroke = properties.strokeColor ?? properties.borderColor;
 	const strokeWidth = properties.strokeWidth ?? properties.borderWidth;
@@ -3019,7 +3583,11 @@ function requiresGradientPanel(element, properties) {
 	return false;
 }
 function toContainerProperties(properties) {
-	const result = { ...properties };
+	const { cornerRadius, innerShadowColor: _innerShadowColor, innerShadowBlur: _innerShadowBlur, innerShadowPosition: _innerShadowPosition, innerShadowSpread: _innerShadowSpread, innerShadowFalloff: _innerShadowFalloff, dropShadowColor: _dropShadowColor, dropShadowBlur: _dropShadowBlur, dropShadowPosition: _dropShadowPosition, dropShadowSpread: _dropShadowSpread, dropShadowFalloff: _dropShadowFalloff, backfaceColor: _backfaceColor, strokeAlign: _strokeAlign, ...rest } = properties;
+	const result = {
+		...cornerRadius !== void 0 ? { borderRadius: cornerRadius } : {},
+		...rest
+	};
 	if (result.fillColor !== void 0) {
 		result.backgroundColor = result.fillColor;
 		delete result.fillColor;
@@ -3032,26 +3600,11 @@ function toContainerProperties(properties) {
 		result.borderWidth = result.strokeWidth;
 		delete result.strokeWidth;
 	}
-	if (result.cornerRadius !== void 0) {
-		result.borderRadius = result.cornerRadius;
-		delete result.cornerRadius;
-	}
-	delete result.innerShadowColor;
-	delete result.innerShadowBlur;
-	delete result.innerShadowPosition;
-	delete result.innerShadowSpread;
-	delete result.innerShadowFalloff;
-	delete result.dropShadowColor;
-	delete result.dropShadowBlur;
-	delete result.dropShadowPosition;
-	delete result.dropShadowSpread;
-	delete result.dropShadowFalloff;
-	delete result.backfaceColor;
-	delete result.strokeAlign;
-	for (const [key, value] of Object.entries(result)) result[key] = normalizeAlphaHexColor(value);
+	for (const [key, value] of Object.entries(result)) if ((key === "backgroundColor" || key === "borderColor") && typeof value === "string" && !isTransparent(value)) result[key] = toContainerColor(value);
+	else result[key] = normalizeAlphaHexColor(value);
 	return result;
 }
-function panelDefaults(element, theme, style) {
+function panelDefaults(element, theme, style, state) {
 	const kind = getUIElementKind(element);
 	const defaults = {
 		fillColor: kind === "button" ? element.disabled ? theme.colors.disabledSurface : theme.colors.primary : hasSurfaceAppearance(element) ? theme.colors.surface : kind === "slider" ? "rgba(255, 255, 255, 0)" : "rgba(0, 0, 0, 0)",
@@ -3080,12 +3633,28 @@ function panelDefaults(element, theme, style) {
 		defaults.alignItems = style.alignItems ?? "stretch";
 	}
 	if (kind === "panel") defaults.flexShrink = style.flexShrink ?? 1;
+	if (kind === "toggle") {
+		const toggle = element;
+		defaults.fillColor = style.fillColor ?? (toggle.disabled ? TOGGLE_DISABLED_TRACK_COLOR : state?.active ? TOGGLE_ACTIVE_TRACK_COLOR : state?.hovered ? TOGGLE_HOVER_TRACK_COLOR : TOGGLE_TRACK_COLOR);
+		defaults.width = style.width ?? TOGGLE_WIDTH;
+		defaults.height = style.height ?? TOGGLE_HEIGHT;
+		defaults.cornerRadius = style.cornerRadius ?? TOGGLE_CORNER_RADIUS;
+	}
+	if (kind === "progress") {
+		const height = style.height ?? PROGRESS_HEIGHT;
+		defaults.fillColor = style.fillColor ?? theme.colors.sliderTrack ?? theme.colors.outline;
+		defaults.alignSelf = style.alignSelf ?? "stretch";
+		defaults.height = height;
+		defaults.cornerRadius = style.cornerRadius ?? (typeof height === "number" ? height : PROGRESS_HEIGHT) / 2;
+	}
 	if (kind === "card") {
 		const card = element;
 		defaults.backfaceColor = defaults.fillColor;
 		defaults.pixelSize = card.pixelSize;
-		defaults.sizeX = card.size.width;
-		defaults.width = card.size.width / card.pixelSize;
+		if (card.size.width !== "auto") {
+			defaults.sizeX = card.size.width;
+			defaults.width = card.size.width / card.pixelSize;
+		}
 		if (card.size.height !== "auto") {
 			defaults.sizeY = card.size.height;
 			defaults.height = card.size.height / card.pixelSize;
@@ -3193,11 +3762,12 @@ var IconCache = class {
 	}
 };
 function createSliderContent(panel) {
-	const thumbSize = 28;
+	const thumbSize = 16;
+	const trackHeight = 4;
 	const rail = new Container({
 		positionType: "absolute",
-		positionLeft: thumbSize / 2,
-		positionRight: thumbSize / 2,
+		positionLeft: 0,
+		positionRight: 0,
 		positionTop: "50%",
 		transformTranslateY: "-50%",
 		height: thumbSize,
@@ -3209,9 +3779,9 @@ function createSliderContent(panel) {
 		positionRight: 0,
 		positionTop: "50%",
 		transformTranslateY: "-50%",
-		height: 10,
+		height: trackHeight,
 		backgroundColor: "transparent",
-		borderRadius: 5,
+		borderRadius: trackHeight / 2,
 		pointerEvents: "none"
 	});
 	const fill = new Container({
@@ -3219,9 +3789,10 @@ function createSliderContent(panel) {
 		positionLeft: 0,
 		positionTop: "50%",
 		transformTranslateY: "-50%",
-		height: 10,
-		borderRadius: 5,
-		pointerEvents: "none"
+		height: trackHeight,
+		borderRadius: trackHeight / 2,
+		pointerEvents: "none",
+		zIndexOffset: 1
 	});
 	const thumb = new Container({
 		positionType: "absolute",
@@ -3231,7 +3802,8 @@ function createSliderContent(panel) {
 		width: thumbSize,
 		height: thumbSize,
 		borderRadius: thumbSize / 2,
-		pointerEvents: "none"
+		pointerEvents: "none",
+		zIndexOffset: 2
 	});
 	const update = (slider, theme) => {
 		const ratio = slider.max === slider.min ? 0 : (slider.value - slider.min) / (slider.max - slider.min);
@@ -3259,6 +3831,125 @@ function createSliderContent(panel) {
 			thumb.dispose();
 			rail.removeFromParent();
 			rail.dispose();
+		}
+	};
+}
+function toggleLabelProperties(text, color) {
+	return {
+		text,
+		color,
+		fontSize: 14,
+		lineHeight: "20px",
+		fontWeight: 500,
+		textAlign: "center",
+		verticalAlign: "middle",
+		whiteSpace: "nowrap",
+		pointerEvents: "none"
+	};
+}
+function toContainerColor(value) {
+	if (typeof value === "string" && /^\s*rgba?\s*\(/iu.test(value)) {
+		const { color, opacity } = parseColorWithAlpha(value);
+		return [
+			color.r,
+			color.g,
+			color.b,
+			opacity
+		];
+	}
+	return normalizeAlphaHexColor(value);
+}
+function createToggleContent(panel) {
+	const thumb = new Container({
+		positionType: "absolute",
+		positionTop: 0,
+		width: "50%",
+		height: "100%",
+		pointerEvents: "none"
+	});
+	thumb.name = "UIToggleThumb";
+	const offLabel = new AdaptiveText(toggleLabelProperties("", TOGGLE_SELECTED_LABEL_COLOR));
+	offLabel.name = "UIToggleOffLabel";
+	const offSlot = new Container({
+		width: "50%",
+		height: "100%",
+		justifyContent: "center",
+		alignItems: "center",
+		pointerEvents: "none"
+	});
+	offSlot.add(offLabel);
+	const onLabel = new AdaptiveText(toggleLabelProperties("", TOGGLE_UNSELECTED_LABEL_COLOR));
+	onLabel.name = "UIToggleOnLabel";
+	const onSlot = new Container({
+		width: "50%",
+		height: "100%",
+		justifyContent: "center",
+		alignItems: "center",
+		pointerEvents: "none"
+	});
+	onSlot.add(onLabel);
+	const labelsRow = new Container({
+		positionType: "absolute",
+		positionTop: 0,
+		positionLeft: 0,
+		width: "100%",
+		height: "100%",
+		flexDirection: "row",
+		pointerEvents: "none"
+	});
+	labelsRow.add(offSlot, onSlot);
+	panel.add(thumb, labelsRow);
+	return {
+		update: (toggle, theme, properties) => {
+			const thumbColor = properties.color ?? (toggle.disabled ? theme.colors.disabledText : theme.colors.primary);
+			const selectedColor = toggle.disabled ? TOGGLE_DISABLED_SELECTED_LABEL_COLOR : theme.styles?.button?.color ?? TOGGLE_SELECTED_LABEL_COLOR;
+			const unselectedColor = toggle.disabled ? theme.colors.disabledText : theme.colors.secondaryText ?? TOGGLE_UNSELECTED_LABEL_COLOR;
+			thumb.setProperties({
+				positionLeft: toggle.checked ? "50%" : "0%",
+				borderRadius: numericCornerRadius(properties.cornerRadius),
+				backgroundColor: toContainerColor(thumbColor)
+			});
+			offLabel.updateTextProperties(toggleLabelProperties(toggle.offLabel, toggle.checked ? unselectedColor : selectedColor));
+			onLabel.updateTextProperties(toggleLabelProperties(toggle.onLabel, toggle.checked ? selectedColor : unselectedColor));
+		},
+		dispose: () => {
+			offLabel.removeFromParent();
+			offLabel.dispose();
+			onLabel.removeFromParent();
+			onLabel.dispose();
+			offSlot.removeFromParent();
+			offSlot.dispose();
+			onSlot.removeFromParent();
+			onSlot.dispose();
+			labelsRow.removeFromParent();
+			labelsRow.dispose();
+			thumb.removeFromParent();
+			thumb.dispose();
+		}
+	};
+}
+function createProgressContent(panel) {
+	const fill = new Container({
+		positionType: "absolute",
+		positionLeft: 0,
+		positionTop: 0,
+		height: "100%",
+		pointerEvents: "none"
+	});
+	fill.name = "UIProgressFill";
+	panel.add(fill);
+	return {
+		update: (progress, theme, properties) => {
+			const ratio = (progress.value - progress.min) / (progress.max - progress.min);
+			fill.setProperties({
+				width: `${ratio * 100}%`,
+				borderRadius: numericCornerRadius(properties.cornerRadius),
+				backgroundColor: normalizeAlphaHexColor(properties.color ?? theme.colors.text)
+			});
+		},
+		dispose: () => {
+			fill.removeFromParent();
+			fill.dispose();
 		}
 	};
 }

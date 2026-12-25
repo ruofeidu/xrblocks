@@ -14,18 +14,21 @@
 * limitations under the License.
 *
 * @file xrblocks.js
-* @version v0.24.0
-* @commitid e9af21d
-* @builddate 2026-10-25T10:29:44.537Z
+* @version v0.26.0
+* @commitid 0248b1f
+* @builddate 2026-12-25T00:44:20.846Z
 * @description XR Blocks SDK, built from source with the above commit ID.
 * @agent When using with Gemini to create XR apps, use **Gemini Canvas** mode,
 * and follow rules below:
 * 1. Include the following importmap for maximum compatibility:
 "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
 "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/",
-"@pmndrs/uikit": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit@1.0.64/dist/index.min.js",
-"@pmndrs/uikit-pub-sub": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit-pub-sub@1.0.64/dist/index.min.js",
-"@pmndrs/msdfonts": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.64/dist/index.min.js",
+"@pmndrs/uikit": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit@1.0.77/dist/index.min.js",
+"@pmndrs/uikit-pub-sub": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit-pub-sub@1.0.77/dist/index.min.js",
+"@pmndrs/msdfonts": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.77/dist/index.min.js",
+"@pmndrs/msdfonts/inter": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.77/dist/inter.js",
+"@pmndrs/msdfonts/": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.77/dist/",
+"zod": "https://cdn.jsdelivr.net/npm/zod@4.4.3/+esm",
 "@preact/signals-core": "https://cdn.jsdelivr.net/npm/@preact/signals-core@1.14.0/dist/signals-core.mjs",
 "yoga-layout/load": "https://cdn.jsdelivr.net/npm/yoga-layout@3.2.1/dist/src/load.js",
 "lit": "https://esm.sh/lit@3.3.1",
@@ -40,12 +43,11 @@ physical world space, also add locomotion methods like pinch to teleport.
 or generate from primitive shapes of use vox formats for voxels or
 lego-styles.
 */
-import { F as Script } from "./UICard.js";
-import { I as Input, M as callInitWithDependencyInjection, On as XRDeviceCamera, P as Physics, Q as Interaction, U as Reticle, W as Depth, X as Registry, Y as WaitFrame, _t as Options, c as World, i as resolveSimulatorHandPoseRotations, n as SIMULATOR_HAND_POSE_ROTATIONS, r as applySimulatorHandPoseRotationConstraints, t as ModelLoader } from "./ModelLoader.js";
-import { a as SetSimulatorModeEvent, i as ShowSimulatorInstructionsEvent, l as SimulatorOptions, n as SimulatorHandPose, o as SimulatorHandPoseChangeRequestEvent, p as HAND_JOINT_NAMES, r as SetSimulatorHandPhysicsEvent, s as SetSimulatorEnvironmentEvent, u as Keycodes } from "./HandPoses.js";
-import { c as isWebGPURenderer, i as disposeObjectTree, r as disposeObjectChildren } from "./ThreeDisposal.js";
+import { J as Script } from "./PanelBackfaceVisibility.js";
+import { Et as WaitFrame, Nt as Interaction, V as callInitWithDependencyInjection, c as SIMULATOR_HAND_POSE_ROTATIONS, cr as XRDeviceCamera, h as World, ht as Depth, kt as Registry, l as applySimulatorHandPoseRotationConstraints, mt as Reticle, qt as Options, st as Input, t as ModelLoader, tt as Physics, u as resolveSimulatorHandPoseRotations } from "./ModelLoader.js";
+import { _ as hasInitialCameraPositionOverride, a as SetSimulatorPlaneTrackingModeEvent, c as SetSimulatorModeEvent, d as SimulatorHandPoseChangeRequestEvent, f as SetSimulatorEnvironmentEvent, h as SimulatorOptions, i as SetSimulatorTwoFingerWalkEvent, l as SetSimulatorDayNightEvent, n as SimulatorHandPose, o as SetSimulatorHandPhysicsEvent, r as SetSimulatorTouchJoystickEvent, s as ShowSimulatorInstructionsEvent, u as SetSimulatorTimeOfDayEvent, v as hasNavMeshEyeHeightOverride, w as HAND_JOINT_NAMES, y as Keycodes } from "./HandPoses.js";
+import { i as disposeObjectTree, l as isWebGPURenderer, r as disposeObjectChildren } from "./ThreeDisposal.js";
 import { n as BaseSimulatorCompositor, t as WebGLDirectCompositor } from "./WebGLDirectCompositor.js";
-import { n as SetSimulatorTimeOfDayEvent, t as SetSimulatorDayNightEvent } from "./SimulatorLightingEvents.js";
 import * as THREE from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -102,6 +104,7 @@ var SimulatorBackgroundVideo = class {
 var WebGLRenderTargetCompositor = class extends BaseSimulatorCompositor {
 	constructor(deps) {
 		super(deps);
+		this.clearColor = new THREE.Color();
 		this.stencilBuffer = deps.stencil;
 		this.virtualSceneRenderTarget = new THREE.WebGLRenderTarget(deps.renderer.domElement.width, deps.renderer.domElement.height, { stencilBuffer: this.stencilBuffer });
 		const virtualSceneMaterial = new THREE.MeshBasicMaterial({
@@ -123,6 +126,8 @@ var WebGLRenderTargetCompositor = class extends BaseSimulatorCompositor {
 			this.virtualSceneFullScreenQuad.material.map = this.virtualSceneRenderTarget.texture;
 		}
 		this.deps.renderer.setRenderTarget(this.virtualSceneRenderTarget);
+		const renderer = this.deps.renderer;
+		renderer.setClearColor(renderer.getClearColor(this.clearColor), renderer.getClearAlpha());
 		this.deps.renderer.clear();
 		this.deps.renderMainScene(renderCamera);
 		this.renderSimulatorScenePass(renderCamera, mainCamera);
@@ -279,6 +284,7 @@ var SimulatorControllerState = class {
 		this.localControllerPositions = [new THREE.Vector3(-.3, -.1, -.3), new THREE.Vector3(.3, -.1, -.3)];
 		this.localControllerOrientations = [new THREE.Quaternion(), new THREE.Quaternion()];
 		this.currentControllerIndex = 0;
+		this.touchJoystick = new THREE.Vector2();
 	}
 };
 //#endregion
@@ -354,6 +360,8 @@ var SimulatorControlMode = class {
 		const cameraRotation = this.camera.quaternion;
 		const downKeys = this.downKeys;
 		this.applyYawRelativeMovement(Number(downKeys.has(D_CODE$1)) - Number(downKeys.has(A_CODE$1)), this.navMesh.constrained ? 0 : Number(downKeys.has(Q_CODE$1)) - Number(downKeys.has(E_CODE$1)), Number(downKeys.has(S_CODE$1)) - Number(downKeys.has(W_CODE$1)), deltaTime);
+		const { touchJoystick } = this.simulatorControllerState;
+		if (touchJoystick.x !== 0 || touchJoystick.y !== 0) this.applyYawRelativeMovement(touchJoystick.x, 0, touchJoystick.y, deltaTime);
 		if (gp.userData.connected && document.hasFocus()) {
 			const [lx, ly, rx, ry] = gp.getAxes();
 			if (lx !== 0 || ly !== 0) this.applyYawRelativeMovement(lx, 0, ly, deltaTime);
@@ -577,12 +585,22 @@ var SimulatorControllerMode = class extends SimulatorControlMode {
 //#endregion
 //#region src/simulator/controlModes/SimulatorUserMode.ts
 const WHEEL_LINE_HEIGHT = 16;
+/** Meters a two-finger drag walks per screen height. */
+const TOUCH_WALK_DISTANCE = 3;
+function isTouch(event) {
+	return !!event && "pointerType" in event && event.pointerType === "touch";
+}
 var SimulatorUserMode = class extends SimulatorControlMode {
+	constructor(..._args) {
+		super(..._args);
+		this.touches = /* @__PURE__ */ new Map();
+	}
 	onModeActivated() {
 		this.disableSimulatorHands();
 		this.input.mouseController.connect();
 	}
 	onModeDeactivated() {
+		this.resetTouches();
 		this.input.mouseController.disconnect();
 	}
 	/**
@@ -594,17 +612,78 @@ var SimulatorUserMode = class extends SimulatorControlMode {
 		super.cycleHandPose(direction);
 	}
 	onPointerDown(event) {
+		if (isTouch(event)) {
+			const startsGesture = this.touches.size === 0;
+			this.touches.set(event.pointerId, {
+				x: event.clientX,
+				y: event.clientY
+			});
+			if (!startsGesture) return;
+			this.primaryTouch = event.pointerId;
+		}
 		if (event.buttons & 1) {
 			this.input.mouseController.updateMousePositionFromEvent(event);
 			this.input.mouseController.callSelectStart();
 		}
 	}
-	onPointerUp() {
+	onPointerUp(event) {
+		if (isTouch(event)) {
+			this.touches.delete(event.pointerId);
+			if (this.touches.size < 2) this.walking = void 0;
+			if (this.touches.size > 0) {
+				if (event.pointerId === this.primaryTouch) {
+					this.primaryTouch = void 0;
+					this.endSelection();
+				}
+				return;
+			}
+		}
+		this.resetTouches();
+		this.endSelection();
+	}
+	endSelection() {
 		if (this.input.mouseController.userData.selected) this.input.mouseController.callSelectEnd();
 	}
+	resetTouches() {
+		this.touches.clear();
+		this.primaryTouch = void 0;
+		this.walking = void 0;
+	}
 	onPointerMove(event) {
+		if (isTouch(event)) {
+			this.onTouchMove(event);
+			return;
+		}
 		this.input.mouseController.updateMousePositionFromEvent(event);
 		if (event.buttons & 2) this.rotateOnPointerMove(event, this.camera.quaternion);
+	}
+	/**
+	* Touch has no right button or keys. A finger dragged from empty space
+	* turns the view, and two fingers walk. A drag that starts on something
+	* interactive stays with it.
+	*/
+	onTouchMove(event) {
+		const last = this.touches.get(event.pointerId);
+		if (!last) return;
+		const movementX = event.clientX - last.x;
+		const movementY = event.clientY - last.y;
+		last.x = event.clientX;
+		last.y = event.clientY;
+		if (this.touches.size > 1) this.walking ??= (this.simulatorOptions?.twoFingerWalk.enabled ?? true) && this.primaryTouch !== void 0 && this.isSelectingNothing();
+		if (this.walking) {
+			const meters = TOUCH_WALK_DISTANCE / ((this.domElement?.clientHeight || window.innerHeight) * this.touches.size);
+			this.applyYawRelativeMovement(movementX * meters, 0, movementY * meters, 1);
+			return;
+		}
+		if (event.pointerId !== this.primaryTouch) return;
+		this.input.mouseController.updateMousePositionFromEvent(event);
+		if (this.isSelectingNothing()) this.rotateOnPointerMove({
+			movementX,
+			movementY
+		}, this.camera.quaternion);
+	}
+	isSelectingNothing() {
+		return this.interaction?.isSelectingNothing(this.input.mouseController) ?? false;
 	}
 	onWheel(event) {
 		let deltaY = event.deltaY;
@@ -645,7 +724,6 @@ var SimulatorPointerLockController = class extends Script {
 		this.type = "SimulatorPointerLockController";
 		this.name = "Simulator Pointer Lock Controller";
 		this.userData = {
-			id: 4,
 			connected: false,
 			selected: false
 		};
@@ -745,6 +823,10 @@ function preventDefault(event) {
 function isTextEntry(event) {
 	return [...event.composedPath(), document.activeElement].some((target) => target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable));
 }
+function isIgnorablePointerCaptureError(error) {
+	if (typeof error !== "object" || error === null || !("name" in error)) return false;
+	return error.name === "NotFoundError" || error.name === "InvalidStateError";
+}
 var SimulatorControls = class {
 	#enabled;
 	get enabled() {
@@ -767,6 +849,8 @@ var SimulatorControls = class {
 		this.pointerDown = false;
 		this.downKeys = /* @__PURE__ */ new Set();
 		this.simulatorMode = "User";
+		this.previousTouchAction = "";
+		this.claimsTouch = false;
 		this.connected = false;
 		this.initialized = false;
 		this.#enabled = true;
@@ -780,8 +864,7 @@ var SimulatorControls = class {
 			this.userInterface.notifyUserInteraction?.();
 			this.simulatorModeControls.onPointerDown(event);
 			this.pointerDown = true;
-			this.activePointerId = event.pointerId;
-			if (this.simulatorMode !== "PointerLock") this.renderer?.domElement.setPointerCapture?.(event.pointerId);
+			if (this.simulatorMode !== "PointerLock") this.capturePointer(event.pointerId);
 		};
 		this.onPointerUp = (event) => {
 			if (!this.enabled) return;
@@ -793,7 +876,7 @@ var SimulatorControls = class {
 			this.releasePointerCapture(event.pointerId);
 		};
 		this.onLostPointerCapture = (event) => {
-			if (event.pointerId !== this.activePointerId) return;
+			if (this.activePointerId === void 0 || event.pointerId !== this.activePointerId) return;
 			this.activePointerId = void 0;
 			this.endPointerInteraction(event);
 		};
@@ -885,6 +968,7 @@ var SimulatorControls = class {
 		window.addEventListener("blur", this.onBlur);
 		document.addEventListener("visibilitychange", this.onBlur);
 		this.connected = true;
+		this.syncTouchAction();
 	}
 	disconnect() {
 		if (!this.connected) return;
@@ -906,6 +990,7 @@ var SimulatorControls = class {
 		window.removeEventListener("blur", this.onBlur);
 		document.removeEventListener("visibilitychange", this.onBlur);
 		this.connected = false;
+		this.syncTouchAction();
 		this.onBlur();
 	}
 	update() {
@@ -944,6 +1029,21 @@ var SimulatorControls = class {
 			this.downKeys.clear();
 			this.cancelPointerInteraction();
 		}
+		this.syncTouchAction();
+	}
+	/**
+	* Claims touch on the canvas while the controls handle input. Otherwise the
+	* browser turns touch drags into panning and cancels them.
+	*/
+	syncTouchAction() {
+		const domElement = this.renderer?.domElement;
+		const claim = this.connected && this.#enabled;
+		if (!domElement || claim === this.claimsTouch) return;
+		if (claim) {
+			this.previousTouchAction = domElement.style.touchAction;
+			domElement.style.touchAction = "none";
+		} else domElement.style.touchAction = this.previousTouchAction;
+		this.claimsTouch = claim;
 	}
 	cancelPointerInteraction() {
 		if (!this.pointerDown && this.activePointerId === void 0) return;
@@ -953,6 +1053,17 @@ var SimulatorControls = class {
 	endPointerInteraction(event) {
 		this.simulatorModeControls.onPointerUp(event);
 		this.pointerDown = false;
+	}
+	capturePointer(pointerId) {
+		if (!Number.isFinite(pointerId)) return;
+		const domElement = this.renderer?.domElement;
+		if (!domElement?.setPointerCapture) return;
+		try {
+			domElement.setPointerCapture(pointerId);
+			this.activePointerId = pointerId;
+		} catch (error) {
+			if (!isIgnorablePointerCaptureError(error)) throw error;
+		}
 	}
 	releasePointerCapture(pointerId = this.activePointerId) {
 		if (pointerId === void 0) return;
@@ -970,10 +1081,9 @@ var SimulatorDisplayFov = class {
 		this.mainCamera = mainCamera;
 		this.stereoCameras = stereoCameras;
 		this.options = options;
-		if (mainCamera instanceof THREE.PerspectiveCamera) this.defaultCameraFov = mainCamera.fov;
 	}
 	apply() {
-		if (!(this.mainCamera instanceof THREE.PerspectiveCamera) || this.defaultCameraFov === void 0) return;
+		if (!(this.mainCamera instanceof THREE.PerspectiveCamera)) return;
 		const diagonalFov = this.options.displayDiagonalFov;
 		const aspect = this.mainCamera.aspect;
 		if (diagonalFov === this.appliedDisplayDiagonalFov && (diagonalFov === void 0 || aspect === this.appliedDisplayAspect)) {
@@ -986,6 +1096,7 @@ var SimulatorDisplayFov = class {
 			return;
 		}
 		if (!Number.isFinite(diagonalFov) || diagonalFov <= 0 || diagonalFov >= 180) throw new RangeError(`Simulator displayDiagonalFov must be greater than 0 and less than 180 degrees.`);
+		this.defaultCameraFov ??= this.mainCamera.fov;
 		const aspectForDiagonal = aspect > 0 ? aspect : 1;
 		const verticalTangent = Math.tan(THREE.MathUtils.degToRad(diagonalFov / 2)) / Math.hypot(aspectForDiagonal, 1);
 		this.mainCamera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(verticalTangent));
@@ -1016,12 +1127,14 @@ var SimulatorDisplayFov = class {
 		const camera = this.mainCamera;
 		const appliedCameraFov = this.appliedCameraFov;
 		const appliedCameraProjection = this.appliedCameraProjection;
+		const defaultCameraFov = this.defaultCameraFov;
+		this.defaultCameraFov = void 0;
 		this.appliedCameraFov = void 0;
 		this.appliedCameraProjection = void 0;
 		this.appliedDisplayDiagonalFov = void 0;
 		this.appliedDisplayAspect = void 0;
-		if (!(camera instanceof THREE.PerspectiveCamera) || this.defaultCameraFov === void 0 || appliedCameraFov === void 0 || appliedCameraProjection === void 0 || camera.fov !== appliedCameraFov || !camera.projectionMatrix.equals(appliedCameraProjection)) return;
-		camera.fov = this.defaultCameraFov;
+		if (!(camera instanceof THREE.PerspectiveCamera) || defaultCameraFov === void 0 || appliedCameraFov === void 0 || appliedCameraProjection === void 0 || camera.fov !== appliedCameraFov || !camera.projectionMatrix.equals(appliedCameraProjection)) return;
+		camera.fov = defaultCameraFov;
 		camera.updateProjectionMatrix();
 		this.syncStereoCameraProjection();
 	}
@@ -1070,6 +1183,9 @@ var SimulatorDepthWebGLRenderer = class {
 var SimulatorDepth = class {
 	constructor(simulatorScene) {
 		this.simulatorScene = simulatorScene;
+		this.publishToDepth = true;
+		this.excludedObjects = [];
+		this.excludedObjectSet = /* @__PURE__ */ new Set();
 		this.depthWidth = 160;
 		this.depthHeight = 160;
 		this.tempClearColor = new THREE.Color();
@@ -1088,17 +1204,36 @@ var SimulatorDepth = class {
 		this.hashInts = new Int32Array(this.hashFloat.buffer);
 	}
 	get depthMaterial() {
+		if (!this.depthRenderer) throw new Error("SimulatorDepth is not initialized.");
 		return this.depthRenderer.depthMaterial;
+	}
+	get isInitialized() {
+		return Boolean(this.depthRenderer) && !this.disposed;
+	}
+	setDepthFrameListener(listener) {
+		this.depthFrameListener = listener;
+	}
+	setExcludedObjects(objects) {
+		this.excludedObjects = [...objects];
+		this.excludedObjectSet = new Set(objects);
+	}
+	invalidateCache() {
+		this.lastDepthPosition.set(NaN, NaN, NaN);
+		this.lastDepthQuaternion.set(NaN, NaN, NaN, NaN);
+		this.lastSceneSignature = NaN;
+		this.lastDepthUpdateMs = -Infinity;
 	}
 	/**
 	* Initialize Simulator Depth.
 	*/
-	async init(renderer, camera, depth) {
+	async init(renderer, camera, depth, options) {
 		this.disposed = false;
 		this.resourcesDisposed = false;
 		this.renderer = renderer;
 		this.camera = camera;
 		this.depth = depth;
+		this.publishToDepth = options?.publishToDepth ?? Boolean(depth);
+		this.invalidateCache();
 		if (this.camera instanceof THREE.PerspectiveCamera) this.depthCamera = new THREE.PerspectiveCamera();
 		else if (this.camera instanceof THREE.OrthographicCamera) this.depthCamera = new THREE.OrthographicCamera();
 		else throw new Error("Unknown camera type");
@@ -1118,7 +1253,7 @@ var SimulatorDepth = class {
 		this.depthBuffer = new Float32Array(this.depthWidth * this.depthHeight);
 	}
 	update() {
-		if (this.disposed) return;
+		if (this.disposed || !this.depthRenderer) return;
 		this.updateDepthCamera();
 		if (this.updateInFlight) return;
 		if (!this.depthNeedsUpdate()) return;
@@ -1153,7 +1288,8 @@ var SimulatorDepth = class {
 	*/
 	computeSceneSignature() {
 		let hash = 0;
-		this.simulatorScene.traverse((object) => {
+		const visit = (object) => {
+			if (this.excludedObjectSet.has(object)) return;
 			hash = hash ^ (object.visible ? 2654435769 : 2246822507) | 0;
 			if (!object.visible) return;
 			const e = object.matrixWorld.elements;
@@ -1162,7 +1298,9 @@ var SimulatorDepth = class {
 				hash = Math.imul(hash ^ this.hashInts[0], 656542357) | 0;
 				hash = Math.imul(hash ^ this.hashInts[1], 656542357) | 0;
 			}
-		});
+			for (const child of object.children) visit(child);
+		};
+		visit(this.simulatorScene);
 		return hash;
 	}
 	markDepthUpdated() {
@@ -1179,47 +1317,77 @@ var SimulatorDepth = class {
 			depthCamera.projectionMatrixInverse.copy(renderingCamera.projectionMatrixInverse);
 		}
 		if (this.autoUpdateDepthCameraTransform) {
-			depthCamera.position.copy(renderingCamera.position);
+			renderingCamera.updateWorldMatrix(true, false);
+			renderingCamera.matrixWorld.decompose(depthCamera.position, depthCamera.quaternion, depthCamera.scale);
 			depthCamera.rotation.order = renderingCamera.rotation.order;
-			depthCamera.quaternion.copy(renderingCamera.quaternion);
-			depthCamera.scale.copy(renderingCamera.scale);
-			depthCamera.matrix.copy(renderingCamera.matrix);
+			depthCamera.matrix.copy(renderingCamera.matrixWorld);
 			depthCamera.matrixWorld.copy(renderingCamera.matrixWorld);
-			depthCamera.matrixWorldInverse.copy(renderingCamera.matrixWorldInverse);
+			depthCamera.matrixWorldInverse.copy(renderingCamera.matrixWorld).invert();
 		}
 	}
 	renderDepthScene() {
+		const depthRenderer = this.depthRenderer;
+		if (!depthRenderer) return;
 		const originalRenderTarget = this.renderer.getRenderTarget();
 		const originalClearColor = this.renderer.getClearColor(this.tempClearColor);
 		const originalClearAlpha = this.renderer.getClearAlpha();
-		this.renderer.setRenderTarget(this.depthRenderTarget);
-		this.renderer.setClearColor(0, 0);
-		this.renderer.clear();
-		this.simulatorScene.overrideMaterial = this.depthRenderer.depthMaterial;
-		this.renderer.render(this.simulatorScene, this.depthCamera);
-		this.simulatorScene.overrideMaterial = null;
-		this.renderer.setClearColor(originalClearColor, originalClearAlpha);
-		this.renderer.setRenderTarget(originalRenderTarget);
+		const hiddenObjects = [];
+		for (const object of this.excludedObjects) if (object.visible) {
+			object.visible = false;
+			hiddenObjects.push(object);
+		}
+		try {
+			this.renderer.setRenderTarget(this.depthRenderTarget);
+			this.renderer.setClearColor(0, 0);
+			this.renderer.clear();
+			this.simulatorScene.overrideMaterial = depthRenderer.depthMaterial;
+			this.renderer.render(this.simulatorScene, this.depthCamera);
+		} finally {
+			this.simulatorScene.overrideMaterial = null;
+			for (const object of hiddenObjects) object.visible = true;
+			this.renderer.setClearColor(originalClearColor, originalClearAlpha);
+			this.renderer.setRenderTarget(originalRenderTarget);
+		}
 	}
 	async updateDepth() {
+		const depthRenderer = this.depthRenderer;
+		if (!depthRenderer) return;
 		const projectionMatrix = this.depthCamera.projectionMatrix.clone();
-		const transform = new XRRigidTransform(this.depthCamera.position, this.depthCamera.quaternion);
-		const result = await this.depthRenderer.readRenderTargetPixels(this.depthRenderTarget, this.depthWidth, this.depthHeight, this.depthBuffer);
+		this.depthCamera.updateWorldMatrix(true, false);
+		const cameraPosition = this.depthCamera.getWorldPosition(new THREE.Vector3());
+		const cameraQuaternion = this.depthCamera.getWorldQuaternion(new THREE.Quaternion());
+		const transform = this.publishToDepth && this.depth ? new XRRigidTransform(cameraPosition, cameraQuaternion) : void 0;
+		const result = await depthRenderer.readRenderTargetPixels(this.depthRenderTarget, this.depthWidth, this.depthHeight, this.depthBuffer);
 		if (this.disposed) return;
-		this.depthRenderer.unpackDepthPixels(result, this.depthWidth, this.depthHeight, this.depthBuffer);
+		depthRenderer.unpackDepthPixels(result, this.depthWidth, this.depthHeight, this.depthBuffer);
 		projectionMatrix.toArray(this.projectionMatrixArray);
-		const depthData = {
+		if (this.publishToDepth && this.depth && transform) {
+			const depthData = {
+				width: this.depthWidth,
+				height: this.depthHeight,
+				data: this.depthBuffer.buffer,
+				rawValueToMeters: 1,
+				projectionMatrix: this.projectionMatrixArray,
+				transform
+			};
+			this.depth.updateCPUDepthData(depthData, 0, "float32");
+		}
+		this.depthFrameListener?.({
 			width: this.depthWidth,
 			height: this.depthHeight,
-			data: this.depthBuffer.buffer,
-			rawValueToMeters: 1,
+			depthBuffer: this.depthBuffer,
 			projectionMatrix: this.projectionMatrixArray,
-			transform
-		};
-		this.depth.updateCPUDepthData(depthData, 0, "float32");
+			cameraPosition,
+			cameraQuaternion,
+			timestampMs: performance.now()
+		});
 	}
 	dispose() {
 		this.disposed = true;
+		this.depthFrameListener = void 0;
+		this.excludedObjects = [];
+		this.excludedObjectSet.clear();
+		this.invalidateCache();
 		if (!this.updateInFlight) this.disposeResources();
 	}
 	disposeResources() {
@@ -1227,6 +1395,7 @@ var SimulatorDepth = class {
 		this.resourcesDisposed = true;
 		this.depthRenderTarget?.dispose();
 		this.depthRenderer?.dispose();
+		this.depthRenderer = void 0;
 	}
 };
 //#endregion
@@ -1236,6 +1405,7 @@ var SimulatorXRHand = class {};
 //#region src/simulator/SimulatorHands.ts
 const DEFAULT_HAND_PROFILE_PATH = "https://cdn.jsdelivr.net/npm/@webxr-input-profiles/assets@1.0/dist/profiles/generic-hand/";
 const vector3 = new THREE.Vector3();
+const poseWristPosition = new THREE.Vector3();
 const quaternion = new THREE.Quaternion();
 const wristPosition = new THREE.Vector3();
 const metacarpalPosition = new THREE.Vector3();
@@ -1243,6 +1413,7 @@ const desiredPalmPosition = new THREE.Vector3();
 const constrainedPalmPosition = new THREE.Vector3();
 const controllerWorldPosition = new THREE.Vector3();
 const handOriginWorldPosition = new THREE.Vector3();
+const inverseHandWorldMatrix = new THREE.Matrix4();
 const ROTATION_JOINT_NAMES = HAND_JOINT_NAMES.filter((jointName) => !jointName.endsWith("-tip"));
 function cloneHandPoseRotations(rotations) {
 	const clonedRotations = {};
@@ -1275,11 +1446,12 @@ function lerpHandPoseRotations(currentRotations, targetRotations, lerpSpeed) {
 	}
 }
 function applyHandJoints(bones, joints) {
+	poseWristPosition.fromArray(joints[0].t);
 	for (let i = 0; i < bones.length; i++) {
 		const bone = bones[i];
 		const jointData = joints[i];
 		if (!bone || !jointData) continue;
-		bone.position.fromArray(jointData.t);
+		bone.position.fromArray(jointData.t).sub(poseWristPosition);
 		bone.quaternion.fromArray(jointData.r);
 		bone.scale.fromArray([
 			1,
@@ -1289,11 +1461,12 @@ function applyHandJoints(bones, joints) {
 	}
 }
 function lerpHandJoints(bones, joints, lerpSpeed) {
+	poseWristPosition.fromArray(joints[0].t);
 	for (let i = 0; i < bones.length; i++) {
 		const bone = bones[i];
 		const targetJoint = joints[i];
 		if (!bone || !targetJoint) continue;
-		vector3.fromArray(targetJoint.t);
+		vector3.fromArray(targetJoint.t).sub(poseWristPosition);
 		quaternion.fromArray(targetJoint.r);
 		bone.position.lerp(vector3, lerpSpeed);
 		bone.quaternion.slerp(quaternion, lerpSpeed);
@@ -1506,23 +1679,28 @@ var SimulatorHands = class {
 		if (rightHand) this.syncXRHandJoints(rightHand, this.rightController, this.rightHandBones);
 	}
 	syncXRHandJoints(hand, controller, bones) {
-		controller.updateWorldMatrix(true, false);
-		hand.position.setFromMatrixPosition(controller.matrixWorld);
-		hand.setRotationFromMatrix(controller.matrixWorld);
+		controller.updateWorldMatrix(true, true);
+		hand.position.set(0, 0, 0);
+		hand.quaternion.identity();
+		hand.scale.setScalar(1);
 		hand.updateMatrix();
+		hand.updateWorldMatrix(true, false);
+		inverseHandWorldMatrix.copy(hand.matrixWorld).invert();
 		for (let i = 0; i < HAND_JOINT_NAMES.length; i++) {
 			const jointName = HAND_JOINT_NAMES[i];
 			let joint = hand.joints[jointName];
 			if (!joint) {
 				joint = new THREE.Group();
+				joint.matrixAutoUpdate = false;
 				hand.joints[jointName] = joint;
 				hand.add(joint);
 			}
 			const bone = bones[i];
 			joint.visible = bone !== void 0;
 			if (!bone) continue;
-			joint.position.copy(bone.position);
-			joint.quaternion.copy(bone.quaternion);
+			joint.matrix.multiplyMatrices(inverseHandWorldMatrix, bone.matrixWorld);
+			joint.matrix.decompose(joint.position, joint.quaternion, joint.scale);
+			joint.matrixWorldNeedsUpdate = true;
 		}
 		hand.updateWorldMatrix(false, true);
 	}
@@ -1535,13 +1713,17 @@ var SimulatorHands = class {
 	showHands() {
 		this.leftController.visible = true;
 		this.rightController.visible = true;
-		for (let i = 0; i < this.input.hands.length; i++) this.input.hands[i].visible = true;
+		if (this.input?.hands) {
+			for (const hand of this.input.hands) if (hand) hand.visible = true;
+		}
 		this.updateHandPosePanel();
 	}
 	hideHands() {
 		this.leftController.visible = false;
 		this.rightController.visible = false;
-		for (let i = 0; i < this.input.hands.length; i++) this.input.hands[i].visible = false;
+		if (this.input?.hands) {
+			for (const hand of this.input.hands) if (hand) hand.visible = false;
+		}
 		this.updateHandPosePanel();
 	}
 	updateHandPosePanel() {
@@ -1564,6 +1746,27 @@ var SimulatorHands = class {
 		this.handPosePanelElement?.removeEventListener(SimulatorHandPoseChangeRequestEvent.type, this.onHandPoseChangeRequest);
 		this.handPosePanelElement = void 0;
 		this.onHandednessChanged = void 0;
+		this.hideHands();
+		if (this.input?.hands) {
+			for (const hand of this.input.hands) {
+				if (!hand?.joints) continue;
+				for (const joint of Object.values(hand.joints)) if (joint) joint.visible = false;
+			}
+			this.input.hands[0]?.dispatchEvent?.({
+				type: "disconnected",
+				data: {
+					hand: this.leftXRHand,
+					handedness: "left"
+				}
+			});
+			this.input.hands[1]?.dispatchEvent?.({
+				type: "disconnected",
+				data: {
+					hand: this.rightXRHand,
+					handedness: "right"
+				}
+			});
+		}
 		disposeObjectChildren(this.leftController);
 		disposeObjectChildren(this.rightController);
 		this.leftController.removeFromParent();
@@ -1609,12 +1812,31 @@ const BUTTON_NAMES = {
 function btnName(index) {
 	return BUTTON_NAMES[index] ?? `Btn ${index}`;
 }
+/** Whether the primary pointer is a finger. */
+function isTouchscreen() {
+	return typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+}
+/** Whether any pointer is a finger, including on a mouse-first laptop. */
+function hasTouchscreen() {
+	return typeof matchMedia === "function" && matchMedia("(any-pointer: coarse)").matches || typeof navigator !== "undefined" && navigator.maxTouchPoints > 0;
+}
+/** Hands mode moves the hand rather than the camera, so the stick can't walk. */
+const TOUCH_JOYSTICK_HIDDEN_MODES = ["Hands"];
 var SimulatorInterface = class {
 	constructor(simulatorElementsLoader = loadSimulatorElements) {
 		this.simulatorElementsLoader = simulatorElementsLoader;
 		this.elements = [];
 		this.interfaceVisible = true;
+		this.touchJoystickWanted = false;
+		this.touchSeen = false;
+		this.simulatorMode = "User";
 		this.hasUserInteracted = false;
+		this.onFirstTouch = (event) => {
+			if (event.pointerType !== "touch") return;
+			document.removeEventListener("pointerdown", this.onFirstTouch, { capture: true });
+			this.touchSeen = true;
+			this.syncTouchJoystick();
+		};
 		this.onGamepadConnected = () => {
 			const gp = this.gamepadController;
 			if (!gp || gp.hasShownToast) return;
@@ -1625,15 +1847,17 @@ var SimulatorInterface = class {
 	/**
 	* Initialize the simulator interface.
 	*/
-	async init(simulatorOptions, simulatorControls, simulatorHands, input, setEnvironment, handPhysicsAvailable = false, lighting) {
+	async init(simulatorOptions, simulatorControls, simulatorHands, input, setEnvironment, handPhysicsAvailable = false, lighting, planeTracking) {
 		this.lighting = lighting;
+		this.planeTracking = planeTracking;
 		this.simulatorOptions = simulatorOptions;
 		this.hasUserInteracted = false;
 		this.clearOverlayTimers();
 		if (!await this.ensureElementsAvailable()) return;
-		if (setEnvironment) this.createSimulatorSettingsPanel(simulatorOptions, simulatorControls, setEnvironment, handPhysicsAvailable, lighting);
+		if (setEnvironment) this.createSimulatorSettingsPanel(simulatorOptions, simulatorControls, setEnvironment, handPhysicsAvailable, lighting, planeTracking);
 		this.showGeminiLivePanel(simulatorOptions);
 		this.createHandPosePanel(simulatorOptions, simulatorHands);
+		this.createTouchJoystick(simulatorOptions, simulatorControls);
 		this.createOverlayInstructions(simulatorOptions, simulatorControls.simulatorMode);
 		this.simulatorHands = simulatorHands;
 		simulatorHands.onHandednessChanged = (handedness) => {
@@ -1649,7 +1873,7 @@ var SimulatorInterface = class {
 		});
 		return this.elementsAvailable;
 	}
-	createSimulatorSettingsPanel(simulatorOptions, simulatorControls, setEnvironment, handPhysicsAvailable, lighting) {
+	createSimulatorSettingsPanel(simulatorOptions, simulatorControls, setEnvironment, handPhysicsAvailable, lighting, planeTracking) {
 		if (simulatorOptions.simulatorSettingsPanel.enabled) {
 			const settingsElement = document.createElement(simulatorOptions.simulatorSettingsPanel.element);
 			settingsElement.environments = simulatorOptions.environments;
@@ -1657,8 +1881,13 @@ var SimulatorInterface = class {
 			settingsElement.instructionsEnabled = simulatorOptions.instructions.enabled;
 			settingsElement.handPhysicsAvailable = handPhysicsAvailable;
 			settingsElement.handPhysicsEnabled = simulatorOptions.handPhysics.enabled;
+			settingsElement.touchJoystickAvailable = simulatorOptions.touchJoystick.enabled && hasTouchscreen();
+			settingsElement.touchJoystickEnabled = settingsElement.touchJoystickAvailable;
+			settingsElement.twoFingerWalkAvailable = hasTouchscreen() && simulatorOptions.twoFingerWalk.enabled;
+			settingsElement.twoFingerWalkEnabled = settingsElement.twoFingerWalkAvailable;
 			this.settingsElement = settingsElement;
 			this.syncLightingState();
+			this.syncPlaneTrackingState();
 			document.body.appendChild(settingsElement);
 			simulatorControls.setSimulatorSettingsPanelElement(settingsElement);
 			settingsElement.addEventListener(SetSimulatorEnvironmentEvent.type, (event) => {
@@ -1688,6 +1917,26 @@ var SimulatorInterface = class {
 			settingsElement.addEventListener(SetSimulatorHandPhysicsEvent.type, (event) => {
 				if (event instanceof SetSimulatorHandPhysicsEvent) simulatorOptions.handPhysics.enabled = event.enabled;
 			});
+			settingsElement.addEventListener(SetSimulatorTouchJoystickEvent.type, (event) => {
+				if (event instanceof SetSimulatorTouchJoystickEvent) {
+					this.touchJoystickWanted = event.enabled;
+					this.syncTouchJoystick();
+				}
+			});
+			settingsElement.addEventListener(SetSimulatorTwoFingerWalkEvent.type, (event) => {
+				if (event instanceof SetSimulatorTwoFingerWalkEvent) {
+					simulatorOptions.twoFingerWalk.enabled = event.enabled;
+					if (this.overlayInstructionsElement) this.overlayInstructionsElement.twoFingerWalk = event.enabled;
+				}
+			});
+			settingsElement.addEventListener(SetSimulatorPlaneTrackingModeEvent.type, (event) => {
+				if (event instanceof SetSimulatorPlaneTrackingModeEvent && planeTracking) Promise.resolve(planeTracking.setMode(event.mode)).then(() => {
+					this.syncPlaneTrackingState();
+				}).catch((error) => {
+					console.error("Failed to change simulator plane tracking mode.", error);
+					this.syncPlaneTrackingState();
+				});
+			});
 			this.elements.push(settingsElement);
 		}
 	}
@@ -1704,6 +1953,17 @@ var SimulatorInterface = class {
 		element.dayNightAvailable = lighting.isAvailable();
 		element.dayNightEnabled = lighting.isEnabled();
 		element.timeOfDay = lighting.getTimeOfDay();
+	}
+	/**
+	* Re-reads the plane tracking binding into the settings panel after mode or
+	* environment changes.
+	*/
+	syncPlaneTrackingState() {
+		const element = this.settingsElement;
+		const planeTracking = this.planeTracking;
+		if (!element || !planeTracking) return;
+		element.planeTrackingAvailable = planeTracking.isAvailable();
+		element.planeTrackingMode = planeTracking.getMode();
 	}
 	showInstructions(simulatorOptions, simulatorMode) {
 		if (simulatorOptions.instructions.enabled) {
@@ -1730,11 +1990,38 @@ var SimulatorInterface = class {
 			this.elements.push(handsPanelElement);
 		}
 	}
+	createTouchJoystick(simulatorOptions, simulatorControls) {
+		this.simulatorControls = simulatorControls;
+		this.simulatorMode = simulatorControls.simulatorMode;
+		this.touchJoystickWanted = simulatorOptions.touchJoystick.enabled && hasTouchscreen();
+		this.touchSeen = isTouchscreen();
+		if (this.touchJoystickWanted && !this.touchSeen) document.addEventListener("pointerdown", this.onFirstTouch, { capture: true });
+		this.syncTouchJoystick();
+	}
+	/** Shows the joystick only where it can walk, and keeps the hint in step. */
+	syncTouchJoystick() {
+		const shown = this.touchJoystickWanted && this.touchSeen && !TOUCH_JOYSTICK_HIDDEN_MODES.includes(this.simulatorMode);
+		if (this.overlayInstructionsElement) this.overlayInstructionsElement.touchJoystick = shown;
+		if (!shown) {
+			this.touchJoystickElement?.remove();
+			this.touchJoystickElement = void 0;
+			return;
+		}
+		if (this.touchJoystickElement || !this.simulatorOptions) return;
+		const joystick = document.createElement(this.simulatorOptions.touchJoystick.element);
+		joystick.axes = this.simulatorControls.simulatorControllerState.touchJoystick;
+		if (!this.interfaceVisible) joystick.style.display = "none";
+		document.body.appendChild(joystick);
+		this.elements.push(joystick);
+		this.touchJoystickElement = joystick;
+	}
 	createOverlayInstructions(simulatorOptions, simulatorMode) {
 		if (simulatorOptions.instructions.enabled && simulatorOptions.instructions.overlayEnabled) {
 			this.overlayInstructionsElement?.remove();
 			const element = document.createElement(simulatorOptions.instructions.overlayElement);
 			element.simulatorMode = simulatorMode;
+			element.touchJoystick = !!this.touchJoystickElement;
+			element.twoFingerWalk = simulatorOptions.twoFingerWalk.enabled;
 			element.visible = false;
 			document.body.appendChild(element);
 			this.overlayInstructionsElement = element;
@@ -1782,6 +2069,8 @@ var SimulatorInterface = class {
 	}
 	setSimulatorMode(mode) {
 		if (this.overlayInstructionsElement) this.overlayInstructionsElement.simulatorMode = mode;
+		this.simulatorMode = mode;
+		this.syncTouchJoystick();
 	}
 	clearOverlayTimers() {
 		if (this.overlayFadeInTimer !== void 0) {
@@ -1803,8 +2092,9 @@ var SimulatorInterface = class {
 		for (const element of this.elements) element.style.display = "";
 		this.interfaceVisible = true;
 	}
+	/** Returns whether the simulator overlay UI elements are currently visible. */
 	getInterfaceVisible() {
-		return !this.interfaceVisible;
+		return this.interfaceVisible;
 	}
 	toggleInterfaceVisible() {
 		if (this.interfaceVisible) this.hideUiElements();
@@ -1821,7 +2111,13 @@ var SimulatorInterface = class {
 		this.clearOverlayTimers();
 		this.overlayInstructionsElement?.remove();
 		this.overlayInstructionsElement = void 0;
+		this.touchJoystickElement = void 0;
+		document.removeEventListener("pointerdown", this.onFirstTouch, { capture: true });
+		this.simulatorControls = void 0;
 		this.simulatorOptions = void 0;
+		this.settingsElement = void 0;
+		this.lighting = void 0;
+		this.planeTracking = void 0;
 		this.hasUserInteracted = false;
 		if (this.gamepadController) {
 			this.gamepadController.removeEventListener("connected", this.onGamepadConnected);
@@ -1877,7 +2173,6 @@ var SimulatorInterface = class {
 //#region src/simulator/internal/navmesh/SimulatorNavMesh.ts
 const DEFAULT_ZONE_ID = "simulator";
 const RANDOM_PATH_SAMPLE_ATTEMPTS = 8;
-const PATHFINDING_MODULE_SPECIFIER = "three-pathfinding";
 const desiredGroundPosition = new THREE.Vector3();
 const startGroundPosition = new THREE.Vector3();
 const clampedGroundPosition = new THREE.Vector3();
@@ -1896,7 +2191,6 @@ var SimulatorNavMesh = class {
 		this.zoneId = DEFAULT_ZONE_ID;
 		this.groupId = null;
 		this.currentNode = null;
-		this.eyeHeight = 1.5;
 		this.debugVisualizationVisible = false;
 		this.debugVisualization.name = "Simulator Navmesh Visualization";
 		this.debugVisualization.raycast = () => {};
@@ -1914,7 +2208,7 @@ var SimulatorNavMesh = class {
 	async prepareEnvironment(manifest, options) {
 		const prepared = {
 			enabled: options.navMesh.enabled,
-			eyeHeight: options.navMesh.eyeHeight
+			eyeHeight: hasNavMeshEyeHeightOverride(options) ? options.navMesh.eyeHeight : void 0
 		};
 		if (!(prepared.enabled || options.navMesh.showDebugVisualizations)) return prepared;
 		if (!manifest.navMeshPath) {
@@ -1958,13 +2252,20 @@ var SimulatorNavMesh = class {
 	}
 	commitEnvironment(prepared) {
 		this.enabled = prepared.enabled;
-		this.eyeHeight = prepared.eyeHeight;
+		this.configuredEyeHeight = prepared.eyeHeight;
 		this.pathfinding = prepared.pathfinding;
 		this.zone = prepared.zone;
 		this.ready = !!prepared.pathfinding;
 		this.groupId = null;
 		this.currentNode = null;
 		this.setDebugGeometry(prepared.debugGeometry);
+	}
+	/** Sets the fallback eye height used when `options.navMesh.eyeHeight` is unset. */
+	setDefaultEyeHeight(eyeHeight) {
+		this.defaultEyeHeight = eyeHeight;
+	}
+	resolveEyeHeight(cameraY) {
+		return this.configuredEyeHeight ?? this.defaultEyeHeight ?? cameraY;
 	}
 	dispose() {
 		this.setDebugGeometry();
@@ -2009,10 +2310,11 @@ var SimulatorNavMesh = class {
 			camera.position.copy(desiredCameraPosition);
 			return;
 		}
+		const eyeHeight = this.resolveEyeHeight(camera.position.y);
 		startGroundPosition.copy(camera.position);
-		startGroundPosition.y -= this.eyeHeight;
+		startGroundPosition.y -= eyeHeight;
 		desiredGroundPosition.copy(desiredCameraPosition);
-		desiredGroundPosition.y -= this.eyeHeight;
+		desiredGroundPosition.y -= eyeHeight;
 		if (this.groupId === null || this.currentNode === null) {
 			this.groupId = this.pathfinding.getGroup(this.zoneId, startGroundPosition);
 			if (this.groupId === null) {
@@ -2027,12 +2329,12 @@ var SimulatorNavMesh = class {
 			return;
 		}
 		this.currentNode = this.pathfinding.clampStep(startGroundPosition, desiredGroundPosition, this.currentNode, this.zoneId, this.groupId, clampedGroundPosition);
-		camera.position.set(clampedGroundPosition.x, clampedGroundPosition.y + this.eyeHeight, clampedGroundPosition.z);
+		camera.position.set(clampedGroundPosition.x, clampedGroundPosition.y + eyeHeight, clampedGroundPosition.z);
 	}
 	findPathTo(startCameraPosition, targetGroundPosition) {
 		if (!this.constrained || !this.pathfinding) return null;
 		const start = startGroundPosition.copy(startCameraPosition);
-		start.y -= this.eyeHeight;
+		start.y -= this.resolveEyeHeight(startCameraPosition.y);
 		const groupId = this.getGroup(start);
 		if (groupId === null) return null;
 		return this.pathfinding.findPath(start, targetGroundPosition, this.zoneId, groupId);
@@ -2040,7 +2342,7 @@ var SimulatorNavMesh = class {
 	findRandomPathFrom(startCameraPosition) {
 		if (!this.constrained || !this.pathfinding || !this.zone) return null;
 		const start = startGroundPosition.copy(startCameraPosition);
-		start.y -= this.eyeHeight;
+		start.y -= this.resolveEyeHeight(startCameraPosition.y);
 		const groupId = this.getGroup(start);
 		if (groupId === null) return null;
 		for (let i = 0; i < RANDOM_PATH_SAMPLE_ATTEMPTS; i++) {
@@ -2144,10 +2446,363 @@ var SimulatorNavMesh = class {
 	}
 	async loadPathfinding() {
 		if (!this.Pathfinding) {
-			const module = await import(PATHFINDING_MODULE_SPECIFIER);
+			const module = await import("three-pathfinding");
 			this.Pathfinding = module.Pathfinding;
 		}
 		return this.Pathfinding;
+	}
+};
+//#endregion
+//#region src/simulator/planes/SimulatorPlaneTracker.ts
+const DEFAULT_POSITION_DELTA_METERS = .02;
+const DEFAULT_ROTATION_DELTA_RADIANS = .02;
+const DEFAULT_IDLE_REFRESH_MIN_MS = 1e3;
+function isSecurityError(error) {
+	return typeof error === "object" && error !== null && "name" in error && error.name === "SecurityError";
+}
+function snapshotPolygonToVector2(polygon) {
+	const vertices = [];
+	for (let i = 0; i + 1 < polygon.length; i += 2) vertices.push(new THREE.Vector2(polygon[i], polygon[i + 1]));
+	return vertices;
+}
+/**
+* Converts a worker {@link TrackedPlaneSnapshot} into a Three.js
+* {@link SimulatorPlane} consumable by {@link PlaneDetector}.
+*/
+function snapshotToSimulatorPlane(snapshot) {
+	return {
+		type: snapshot.type,
+		label: snapshot.label,
+		area: snapshot.area,
+		position: new THREE.Vector3(snapshot.position[0], snapshot.position[1], snapshot.position[2]),
+		quaternion: new THREE.Quaternion(snapshot.quaternion[0], snapshot.quaternion[1], snapshot.quaternion[2], snapshot.quaternion[3]),
+		polygon: snapshotPolygonToVector2(snapshot.polygon),
+		lastChangedTime: snapshot.lastChangedTime
+	};
+}
+function updateSimulatorPlaneFromSnapshot(plane, snapshot) {
+	plane.type = snapshot.type;
+	plane.label = snapshot.label;
+	plane.area = snapshot.area;
+	plane.position.set(snapshot.position[0], snapshot.position[1], snapshot.position[2]);
+	plane.quaternion.set(snapshot.quaternion[0], snapshot.quaternion[1], snapshot.quaternion[2], snapshot.quaternion[3]);
+	if (plane.lastChangedTime !== snapshot.lastChangedTime) {
+		plane.polygon = snapshotPolygonToVector2(snapshot.polygon);
+		plane.lastChangedTime = snapshot.lastChangedTime;
+	}
+}
+/**
+* Main-thread controller that feeds simulated depth frames to the dedicated
+* plane-tracking WebWorker without blocking the render loop.
+*
+* The worker is created lazily on the first submitted frame so rooms using
+* hardcoded planes incur zero worker startup or depth readback overhead.
+*/
+var SimulatorPlaneTracker = class SimulatorPlaneTracker {
+	constructor(options = {}) {
+		this.worker = null;
+		this.blobWorkerUrl = null;
+		this.workerFailed = false;
+		this.active = false;
+		this.paused = false;
+		this.disposed = false;
+		this.sceneGeneration = 0;
+		this.nextRequestId = 1;
+		this.inFlight = false;
+		this.hasSubmittedInGeneration = false;
+		this.lastSubmitTimestampMs = -Infinity;
+		this.lastSubmittedPosition = new THREE.Vector3(NaN, NaN, NaN);
+		this.lastSubmittedQuaternion = new THREE.Quaternion(NaN, NaN, NaN, NaN);
+		this.scratchPosition = new THREE.Vector3();
+		this.scratchQuaternion = new THREE.Quaternion();
+		this.trackedPlanesById = /* @__PURE__ */ new Map();
+		this.latestPlanes = [];
+		this.updateIntervalMs = Math.max(0, options.updateIntervalMs ?? 200);
+		const posDelta = options.positionDeltaMeters ?? DEFAULT_POSITION_DELTA_METERS;
+		this.positionDeltaSq = posDelta * posDelta;
+		this.rotationDeltaRadians = options.rotationDeltaRadians ?? DEFAULT_ROTATION_DELTA_RADIANS;
+		this.trackerConfig = { ...options.trackerConfig };
+		this.workerFactory = options.workerFactory;
+		this.onPlanesUpdated = options.onPlanesUpdated;
+	}
+	static fromSimulatorOptions(planeTrackingOptions, callbacks) {
+		return new SimulatorPlaneTracker({
+			updateIntervalMs: planeTrackingOptions.updateIntervalMs,
+			trackerConfig: {
+				maxDepthMeters: planeTrackingOptions.maxDepthMeters,
+				maxTrackedPlanes: planeTrackingOptions.maxTrackedPlanes
+			},
+			onPlanesUpdated: callbacks?.onPlanesUpdated,
+			workerFactory: callbacks?.workerFactory
+		});
+	}
+	get isActive() {
+		return this.active && !this.disposed;
+	}
+	get isPaused() {
+		return this.paused;
+	}
+	get isInFlight() {
+		return this.inFlight;
+	}
+	get currentSceneGeneration() {
+		return this.sceneGeneration;
+	}
+	get hasWorker() {
+		return this.worker !== null;
+	}
+	get trackedPlanes() {
+		return this.latestPlanes;
+	}
+	isSupported() {
+		if (this.workerFailed) return false;
+		return Boolean(this.workerFactory) || typeof Worker !== "undefined";
+	}
+	setOnPlanesUpdated(callback) {
+		this.onPlanesUpdated = callback;
+	}
+	configure(config, options) {
+		this.trackerConfig = {
+			...this.trackerConfig,
+			...config
+		};
+		if (options?.updateIntervalMs !== void 0) this.updateIntervalMs = Math.max(0, options.updateIntervalMs);
+		if (this.worker && !this.disposed) this.worker.postMessage({
+			type: "configure",
+			config: this.trackerConfig
+		});
+	}
+	/**
+	* Activates or deactivates realistic depth-based plane tracking.
+	* Does not spawn the worker until the first depth frame is submitted.
+	*/
+	setActive(active) {
+		if (this.disposed || this.active === active) return;
+		this.active = active;
+		if (active) {
+			this.hasSubmittedInGeneration = false;
+			this.lastSubmitTimestampMs = -Infinity;
+		} else {
+			this.inFlight = false;
+			this.inFlightRequestId = void 0;
+		}
+	}
+	/** Pauses frame submission and suppresses worker updates (e.g. during XR sessions). */
+	pause() {
+		this.paused = true;
+	}
+	/** Resumes frame submission after {@link pause}. */
+	resume() {
+		if (this.disposed) return;
+		this.paused = false;
+	}
+	/**
+	* Advances the scene generation, clears tracked planes, and resets worker
+	* state so stale in-flight replies from a previous scene are discarded.
+	*/
+	reset() {
+		this.sceneGeneration++;
+		this.inFlight = false;
+		this.inFlightRequestId = void 0;
+		this.hasSubmittedInGeneration = false;
+		this.lastSubmitTimestampMs = -Infinity;
+		this.lastSubmittedPosition.set(NaN, NaN, NaN);
+		this.lastSubmittedQuaternion.set(NaN, NaN, NaN, NaN);
+		this.trackedPlanesById.clear();
+		this.latestPlanes = [];
+		if (this.worker && !this.disposed) this.worker.postMessage({
+			type: "reset",
+			sceneGeneration: this.sceneGeneration
+		});
+		return this.sceneGeneration;
+	}
+	/**
+	* Returns true when the tracker is ready for a new depth capture from the
+	* simulator camera. Used to avoid unnecessary GPU depth readbacks when the
+	* worker is busy, throttled, or the camera has not moved.
+	*/
+	wantsDepthFrame(camera, nowMs = performance.now()) {
+		if (this.disposed || !this.active || this.paused || this.inFlight || !this.isSupported()) return false;
+		camera.updateWorldMatrix(true, false);
+		camera.getWorldPosition(this.scratchPosition);
+		camera.getWorldQuaternion(this.scratchQuaternion);
+		return this.shouldProcessPose(this.scratchPosition, this.scratchQuaternion, nowMs);
+	}
+	/**
+	* Submits a captured depth frame to the WebWorker when active and not
+	* throttled or waiting on an in-flight pass.
+	*
+	* @returns True if the frame was posted to the worker, false if dropped.
+	*/
+	submitDepthFrame(frame) {
+		if (this.disposed || !this.active || this.paused || this.inFlight || !this.isSupported()) return false;
+		if (frame.width <= 0 || frame.height <= 0 || frame.depthBuffer.length < frame.width * frame.height || frame.projectionMatrix.length < 16) return false;
+		if (!this.shouldProcessPose(frame.cameraPosition, frame.cameraQuaternion, frame.timestampMs)) return false;
+		const worker = this.ensureWorker();
+		if (!worker) return false;
+		const requestId = this.nextRequestId++;
+		const pixelCount = frame.width * frame.height;
+		const depthCopy = new Float32Array(pixelCount);
+		depthCopy.set(frame.depthBuffer.subarray(0, pixelCount));
+		const projectionCopy = /* @__PURE__ */ new Float32Array(16);
+		projectionCopy.set(frame.projectionMatrix.subarray(0, 16));
+		const request = {
+			type: "processDepth",
+			requestId,
+			sceneGeneration: this.sceneGeneration,
+			timestampMs: frame.timestampMs,
+			width: frame.width,
+			height: frame.height,
+			depthBuffer: depthCopy,
+			projectionMatrix: projectionCopy,
+			cameraPosition: [
+				frame.cameraPosition.x,
+				frame.cameraPosition.y,
+				frame.cameraPosition.z
+			],
+			cameraQuaternion: [
+				frame.cameraQuaternion.x,
+				frame.cameraQuaternion.y,
+				frame.cameraQuaternion.z,
+				frame.cameraQuaternion.w
+			]
+		};
+		this.inFlight = true;
+		this.inFlightRequestId = requestId;
+		this.hasSubmittedInGeneration = true;
+		this.lastSubmitTimestampMs = frame.timestampMs;
+		this.lastSubmittedPosition.copy(frame.cameraPosition);
+		this.lastSubmittedQuaternion.copy(frame.cameraQuaternion);
+		try {
+			worker.postMessage(request, [depthCopy.buffer, projectionCopy.buffer]);
+		} catch (error) {
+			this.inFlight = false;
+			this.inFlightRequestId = void 0;
+			console.warn("SimulatorPlaneTracker failed to post depth frame to worker:", error);
+			return false;
+		}
+		return true;
+	}
+	/**
+	* Terminates the worker, revokes any Blob shim URL, and releases state.
+	* Safe to call multiple times.
+	*/
+	dispose() {
+		if (this.disposed) return;
+		this.disposed = true;
+		this.active = false;
+		this.paused = false;
+		this.inFlight = false;
+		this.inFlightRequestId = void 0;
+		this.trackedPlanesById.clear();
+		this.latestPlanes = [];
+		this.onPlanesUpdated = void 0;
+		this.teardownWorker();
+	}
+	shouldProcessPose(position, quaternion, timestampMs) {
+		if (!this.hasSubmittedInGeneration) return true;
+		const elapsedMs = timestampMs - this.lastSubmitTimestampMs;
+		if (elapsedMs < this.updateIntervalMs) return false;
+		if (position.distanceToSquared(this.lastSubmittedPosition) >= this.positionDeltaSq) return true;
+		const dot = Math.min(1, Math.abs(quaternion.dot(this.lastSubmittedQuaternion)));
+		if (2 * Math.acos(dot) >= this.rotationDeltaRadians) return true;
+		return elapsedMs >= Math.max(this.updateIntervalMs * 5, DEFAULT_IDLE_REFRESH_MIN_MS);
+	}
+	ensureWorker() {
+		if (this.worker) return this.worker;
+		if (this.disposed || this.workerFailed) return null;
+		let worker = null;
+		try {
+			worker = this.createWorker();
+		} catch (error) {
+			this.workerFailed = true;
+			console.warn("SimulatorPlaneTracker could not start WebWorker:", error);
+			return null;
+		}
+		if (!worker) return null;
+		worker.onmessage = (event) => {
+			this.handleWorkerMessage(event.data);
+		};
+		worker.onerror = (event) => {
+			this.inFlight = false;
+			this.inFlightRequestId = void 0;
+			this.workerFailed = true;
+			const detail = event.message || "unknown error";
+			console.warn(`SimulatorPlaneTracker WebWorker error: ${detail}`);
+			this.teardownWorker();
+		};
+		this.worker = worker;
+		worker.postMessage({
+			type: "configure",
+			config: this.trackerConfig
+		});
+		if (this.sceneGeneration > 0) worker.postMessage({
+			type: "reset",
+			sceneGeneration: this.sceneGeneration
+		});
+		return worker;
+	}
+	createWorker() {
+		const workerUrl = new URL("./SimulatorPlaneTrackingWorker.js", import.meta.url);
+		if (this.workerFactory) return this.workerFactory(workerUrl);
+		if (typeof Worker === "undefined") return null;
+		const currentOrigin = globalThis.location?.origin;
+		if (!(Boolean(currentOrigin) && currentOrigin !== "null" && workerUrl.origin !== currentOrigin)) try {
+			return new Worker(workerUrl, { type: "module" });
+		} catch (error) {
+			if (!isSecurityError(error)) throw error;
+		}
+		if (typeof Blob === "undefined" || typeof URL.createObjectURL !== "function") return null;
+		const blob = new Blob([`import ${JSON.stringify(workerUrl.href)};`], { type: "text/javascript" });
+		this.blobWorkerUrl = URL.createObjectURL(blob);
+		return new Worker(this.blobWorkerUrl, { type: "module" });
+	}
+	handleWorkerMessage(message) {
+		if (this.disposed) return;
+		if (message.type === "error") {
+			if (message.requestId === void 0 || message.requestId === this.inFlightRequestId) {
+				this.inFlight = false;
+				this.inFlightRequestId = void 0;
+			}
+			console.warn(`SimulatorPlaneTracker worker reported error: ${message.message}`);
+			return;
+		}
+		if (message.requestId === this.inFlightRequestId) {
+			this.inFlight = false;
+			this.inFlightRequestId = void 0;
+		}
+		if (message.sceneGeneration !== this.sceneGeneration) return;
+		if (!this.active || this.paused) return;
+		const activeIds = /* @__PURE__ */ new Set();
+		const planes = [];
+		for (const snapshot of message.planes) {
+			activeIds.add(snapshot.id);
+			let plane = this.trackedPlanesById.get(snapshot.id);
+			if (plane) updateSimulatorPlaneFromSnapshot(plane, snapshot);
+			else {
+				plane = snapshotToSimulatorPlane(snapshot);
+				this.trackedPlanesById.set(snapshot.id, plane);
+			}
+			planes.push(plane);
+		}
+		for (const id of this.trackedPlanesById.keys()) if (!activeIds.has(id)) this.trackedPlanesById.delete(id);
+		this.latestPlanes = planes;
+		this.onPlanesUpdated?.(planes, message.sceneGeneration);
+	}
+	teardownWorker() {
+		if (this.worker) {
+			try {
+				this.worker.postMessage({ type: "dispose" });
+			} catch {}
+			this.worker.onmessage = null;
+			this.worker.onerror = null;
+			this.worker.terminate();
+			this.worker = null;
+		}
+		if (this.blobWorkerUrl) {
+			URL.revokeObjectURL(this.blobWorkerUrl);
+			this.blobWorkerUrl = null;
+		}
 	}
 };
 //#endregion
@@ -2209,11 +2864,16 @@ var SimulatorUser = class extends Script {
 	isOnJourneyId(id) {
 		return id == this.journeyId;
 	}
+	/**
+	* Runs each action sequentially, awaiting dependency-injected `init()` before
+	* `play()`. Rejects if an action declares a missing required dependency.
+	*/
 	async loadJourney(actions) {
 		console.log("Load journey");
 		const currentJourneyId = ++this.journeyId;
 		for (let i = 0; this.isOnJourneyId(currentJourneyId) && i < actions.length; ++i) {
-			callInitWithDependencyInjection(actions[i], this.registry, void 0);
+			await callInitWithDependencyInjection(actions[i], this.registry, void 0);
+			if (!this.isOnJourneyId(currentJourneyId)) break;
 			await actions[i].play({
 				simulatorUser: this,
 				journeyId: currentJourneyId,
@@ -2291,10 +2951,12 @@ const MANIFEST_KEYS = /* @__PURE__ */ new Set([
 	"position",
 	"quaternion",
 	"scale",
+	"initialCameraPose",
 	"locations",
 	"objects",
 	"lighting"
 ]);
+const CAMERA_POSE_KEYS = /* @__PURE__ */ new Set(["position", "quaternion"]);
 const LOCATION_KEYS = /* @__PURE__ */ new Set(["description", "position"]);
 const OBJECT_KEYS = /* @__PURE__ */ new Set([
 	"id",
@@ -2338,6 +3000,19 @@ function parsePhysics(value, location) {
 	if (value === void 0 || value === false) return false;
 	if (value !== "fixed" && value !== "dynamic") throw new Error(`${location}: expected false, 'fixed', or 'dynamic'.`);
 	return value;
+}
+function parseCameraPose(value) {
+	if (value === void 0) return void 0;
+	const location = "manifest.initialCameraPose";
+	if (!isRecord(value)) throw new Error(`${location}: expected an object.`);
+	assertKnownKeys(value, CAMERA_POSE_KEYS, location);
+	const position = parseTuple(value.position, 3, `${location}.position`);
+	const quaternion = parseTuple(value.quaternion, 4, `${location}.quaternion`);
+	if (quaternion && quaternion.every((component) => component === 0)) throw new Error(`${location}.quaternion: expected a non-zero quaternion.`);
+	return {
+		position,
+		quaternion
+	};
 }
 function parseLocations(value) {
 	if (value === void 0) return void 0;
@@ -2429,6 +3104,7 @@ function parseSimulatorSceneManifest(value, manifestUrl) {
 			position: parseTuple(value.position, 3, "manifest.position"),
 			quaternion,
 			scale,
+			initialCameraPose: parseCameraPose(value.initialCameraPose),
 			locations: parseLocations(value.locations),
 			objects: objects.map((object) => ({
 				...object,
@@ -2454,7 +3130,7 @@ function getManifestFallbackName(manifestUrl) {
 	return new URL(manifestUrl).pathname.split("/").pop() || manifestUrl;
 }
 var SimulatorEnvironmentManager = class {
-	constructor(options, renderer, simulatorScene, simulatorObjects, navMesh, simulatorWorld, physics, setVideoPath) {
+	constructor(options, renderer, simulatorScene, simulatorObjects, navMesh, simulatorWorld, physics, setVideoPath, onEnvironmentChanged) {
 		this.options = options;
 		this.renderer = renderer;
 		this.simulatorScene = simulatorScene;
@@ -2463,6 +3139,7 @@ var SimulatorEnvironmentManager = class {
 		this.simulatorWorld = simulatorWorld;
 		this.physics = physics;
 		this.setVideoPath = setVideoPath;
+		this.onEnvironmentChanged = onEnvironmentChanged;
 		this.generation = 0;
 		this.simulatorObjects.onChanged = this.refreshMeshes.bind(this);
 	}
@@ -2484,6 +3161,7 @@ var SimulatorEnvironmentManager = class {
 		this.dayNight = void 0;
 		const generation = ++this.generation;
 		const manifest = await loadSimulatorSceneManifest(environment.manifestPath);
+		if (generation !== this.generation) return false;
 		const { root, objects: objectsGroup } = this.simulatorScene.createEnvironmentRoot(manifest);
 		let gltf;
 		let roomGeometry;
@@ -2523,7 +3201,7 @@ var SimulatorEnvironmentManager = class {
 				roomGeometry?.dispose();
 				preparedNavMesh.debugGeometry?.dispose();
 				disposeObjectTree(root);
-				return;
+				return false;
 			}
 			const previousRoot = this.simulatorScene.environmentRoot;
 			this.disposeRoomPhysics();
@@ -2534,13 +3212,15 @@ var SimulatorEnvironmentManager = class {
 			this.createRoomPhysics(gltf?.scene, roomGeometry);
 			roomGeometry = void 0;
 			this.navMesh.commitEnvironment(preparedNavMesh);
-			this.simulatorWorld.commitPlanes(preparedPlanes);
+			this.simulatorWorld.commitPlanes(preparedPlanes, manifest);
 			this.refreshMeshes();
 			this.setVideoPath(manifest.videoPath);
 			environment.name = environment.name ?? manifest.name ?? getManifestFallbackName(manifest.manifestUrl);
 			this.activeEnvironment = environment;
 			this.manifest = manifest;
+			this.onEnvironmentChanged?.(generation);
 			if (previousRoot) disposeObjectTree(previousRoot);
+			return true;
 		} catch (error) {
 			roomGeometry?.dispose();
 			if (root !== this.simulatorScene.environmentRoot) disposeObjectTree(root);
@@ -3190,13 +3870,37 @@ var SimulatorPhysics = class {
 //#region src/simulator/scene/SimulatorWorld.ts
 /** World-sensing adapters for the simulator environment. */
 var SimulatorWorld = class {
+	constructor() {
+		this.planeTrackingMode = "auto";
+		this.planeLoadGeneration = 0;
+		this.suspended = false;
+	}
 	async init(options, world) {
 		this.options = options;
 		this.world = world;
+		this.planeTrackingMode = options.simulator.planeTracking.mode;
 		await world.initializedPromise;
+	}
+	get currentPlaneTrackingMode() {
+		return this.planeTrackingMode;
+	}
+	/** True when the active environment manifest supplied non-empty hardcoded planes. */
+	get hasHardcodedPlanes() {
+		return Boolean(this.hardcodedPlanes && this.hardcodedPlanes.length > 0);
+	}
+	/** True when realistic depth-based plane tracking should drive simulator planes. */
+	get isRealisticPlaneTrackingActive() {
+		if (!this.options?.world.planes.enabled) return false;
+		if (this.planeTrackingMode === "realistic") return true;
+		if (this.planeTrackingMode === "hardcoded") return false;
+		return !this.hasHardcodedPlanes;
 	}
 	async preparePlanes(manifest) {
 		if (!this.options.world.planes.enabled) return void 0;
+		if (this.planeTrackingMode === "realistic") return void 0;
+		return this.loadHardcodedPlanes(manifest);
+	}
+	async loadHardcodedPlanes(manifest) {
 		if (!manifest.scenePlanesPath) return [];
 		const response = await fetch(manifest.scenePlanesPath, { cache: "no-store" });
 		if (!response.ok) throw new Error(`Failed to load simulator planes at ${manifest.scenePlanesPath}: ${response.status} ${response.statusText}`);
@@ -3232,16 +3936,61 @@ var SimulatorWorld = class {
 			};
 		});
 	}
-	commitPlanes(planes) {
-		this.simulatorPlanes = planes;
-		if (planes && this.world.planes) this.world.planes.setSimulatorPlanes(planes);
+	commitPlanes(planes, manifest) {
+		this.planeLoadGeneration++;
+		this.activeManifest = manifest;
+		this.trackedPlanes = void 0;
+		if (planes !== void 0) this.hardcodedPlanes = planes;
+		else if (!manifest?.scenePlanesPath) this.hardcodedPlanes = [];
+		else this.hardcodedPlanes = void 0;
+		this.applyActivePlanes();
+	}
+	/**
+	* Switches the simulator plane tracking mode at runtime.
+	* Updates mode synchronously before any on-demand hardcoded plane fetch.
+	*/
+	async setPlaneTrackingMode(mode) {
+		const wasRealistic = this.isRealisticPlaneTrackingActive;
+		this.planeTrackingMode = mode;
+		if (this.options) this.options.simulator.planeTracking.mode = mode;
+		const generation = ++this.planeLoadGeneration;
+		if (!this.options?.world.planes.enabled) return;
+		if (mode === "realistic") {
+			if (!wasRealistic) this.trackedPlanes = void 0;
+			this.applyActivePlanes();
+			return;
+		}
+		if (this.hardcodedPlanes === void 0 && this.activeManifest) {
+			const manifest = this.activeManifest;
+			this.trackedPlanes = void 0;
+			if (!this.suspended) this.world.planes?.setSimulatorPlanes([]);
+			const loaded = await this.loadHardcodedPlanes(manifest);
+			if (generation !== this.planeLoadGeneration || this.activeManifest !== manifest) return;
+			this.hardcodedPlanes = loaded;
+		}
+		if (!this.isRealisticPlaneTrackingActive) this.trackedPlanes = void 0;
+		this.applyActivePlanes();
+	}
+	/** Publishes planes produced by the depth-based WebWorker plane tracker. */
+	setTrackedPlanes(planes) {
+		if (!this.isRealisticPlaneTrackingActive || this.suspended) return;
+		this.trackedPlanes = planes;
+		this.world.planes?.setSimulatorPlanes(planes);
+	}
+	applyActivePlanes() {
+		if (this.suspended || !this.options?.world.planes.enabled || !this.world?.planes) return;
+		if (this.isRealisticPlaneTrackingActive) this.world.planes.setSimulatorPlanes(this.trackedPlanes ?? []);
+		else if (this.hardcodedPlanes) this.world.planes.setSimulatorPlanes(this.hardcodedPlanes);
+		else this.world.planes.setSimulatorPlanes([]);
 	}
 	suspendSimulatorSensing() {
+		this.suspended = true;
 		this.world.planes?.clearSimulatorPlanes();
 		this.world.meshes?.clearSimulatorMeshes();
 	}
 	restoreSimulatorPlanes() {
-		if (this.simulatorPlanes) this.world.planes?.setSimulatorPlanes(this.simulatorPlanes);
+		this.suspended = false;
+		this.applyActivePlanes();
 	}
 	commitMeshes(room, objects) {
 		if (!this.world.meshes) return;
@@ -3329,8 +4078,10 @@ var Simulator = class extends Script {
 		this.renderMode = "default";
 		this.stereoCameras = [];
 		this.initialized = false;
+		this.disposed = false;
 		this.backgroundVideo = new SimulatorBackgroundVideo();
 		this.useSimulatorObjectDetection = false;
+		this.planesEnabled = false;
 		this.renderer = renderer;
 		this.add(this.simulatorUser);
 	}
@@ -3345,6 +4096,7 @@ var Simulator = class extends Script {
 	}
 	async init({ simulatorOptions, input, interaction, timer, camera, scene, registry, options, depth, world }) {
 		if (this.initialized) return;
+		this.disposed = false;
 		const renderer = this.renderer ?? registry.get(THREE.WebGLRenderer);
 		if (!renderer) throw new Error("Simulator requires a renderer instance.");
 		this.renderer = renderer;
@@ -3358,10 +4110,10 @@ var Simulator = class extends Script {
 		this.displayFov.apply();
 		this.mainScene = scene;
 		this.registry = registry;
+		registry.register(this.navMesh);
 		this.world = world;
 		this.simulatorScene.add(this.navMesh.debugVisualization);
 		this.navMesh.showDebugVisualizations(this.options.navMesh.showDebugVisualizations);
-		camera.position.copy(this.options.initialCameraPosition);
 		if (deviceCamera && !this.simulatorCamera && this.options.deviceCamera.enabled) {
 			this.simulatorCamera = new SimulatorCamera(renderer);
 			this.simulatorCamera.init();
@@ -3378,11 +4130,21 @@ var Simulator = class extends Script {
 			blendingMode: this.options.blendingMode
 		}, this.options.renderToRenderTexture);
 		await this.simulatorWorld.init(options, world);
+		this.planesEnabled = options.world.planes.enabled;
+		if (this.planesEnabled) this.planeTracker = SimulatorPlaneTracker.fromSimulatorOptions(simulatorOptions.planeTracking, { onPlanesUpdated: (planes) => {
+			this.simulatorWorld.setTrackedPlanes(planes);
+		} });
 		this.simulatorObjects.init(renderer, this.simulatorPhysics);
-		this.environment = new SimulatorEnvironmentManager(simulatorOptions, renderer, this.simulatorScene, this.simulatorObjects, this.navMesh, this.simulatorWorld, this.simulatorPhysics, this.setVideoPath.bind(this));
+		this.environment = new SimulatorEnvironmentManager(simulatorOptions, renderer, this.simulatorScene, this.simulatorObjects, this.navMesh, this.simulatorWorld, this.simulatorPhysics, this.setVideoPath.bind(this), () => {
+			if (this.planeTracker) {
+				this.planeTracker.reset();
+				this.planeTracker.setActive(this.isRealisticPlaneTrackingActive);
+			}
+		});
 		const initialEnvironment = this.options.environments[this.options.activeEnvironmentIndex];
 		if (!initialEnvironment) throw new Error(`Simulator environment index ${this.options.activeEnvironmentIndex} does not exist.`);
-		await this.environment.setEnvironment(initialEnvironment);
+		if (!await this.environment.setEnvironment(initialEnvironment) || this.disposed) return;
+		this.applyInitialCameraPose(this.activeEnvironmentManifest);
 		await this.environment.resolveEnvironmentNames(this.options.environments);
 		await this.userInterface.init(simulatorOptions, this.controls, this.hands, input, this.activateEnvironment.bind(this), !!this.simulatorPhysics, {
 			isAvailable: () => !!this.activeEnvironmentManifest?.lighting,
@@ -3390,6 +4152,10 @@ var Simulator = class extends Script {
 			getTimeOfDay: () => this.environment?.timeOfDay ?? 0,
 			setEnabled: (enabled) => this.setDayNightEnabled(enabled),
 			setTimeOfDay: (timeOfDay) => void this.setTimeOfDay(timeOfDay)
+		}, {
+			isAvailable: () => this.planesEnabled,
+			getMode: () => this.planeTrackingMode,
+			setMode: (mode) => this.setPlaneTrackingMode(mode)
 		});
 		this.useSimulatorObjectDetection = options.world.objects.enabled && options.world.objects.simulatorOverride;
 		if (this.useSimulatorObjectDetection && world.objects) {
@@ -3412,25 +4178,96 @@ var Simulator = class extends Script {
 		});
 		if (options.depth.enabled) {
 			this.renderDepthPass = true;
-			await this.depth.init(renderer, camera, depth);
+			await this.depth.init(renderer, camera, depth, { publishToDepth: true });
+			this.depth.setExcludedObjects([this.navMesh.debugVisualization]);
+		}
+		if (this.planeTracker) {
+			this.depth.setDepthFrameListener((frame) => {
+				this.planeTracker?.submitDepthFrame(frame);
+			});
+			await this.syncPlaneTrackingState({ resetTracker: true });
 		}
 		scene.add(camera);
 		if (this.options.stereo.enabled) this.setupStereoCameras(camera);
 		this.initialized = true;
 		this.userInterface.startOverlayInstructionsTimer(this.options, this.controls.simulatorMode);
 	}
-	async setEnvironment(nameOrPath, manifestPath) {
-		await this.activateEnvironment(manifestPath ? {
+	async setEnvironment(nameOrPath, manifestPathOrOptions, options) {
+		const environment = typeof manifestPathOrOptions === "string" ? {
 			name: nameOrPath,
-			manifestPath
-		} : { manifestPath: nameOrPath });
+			manifestPath: manifestPathOrOptions
+		} : { manifestPath: nameOrPath };
+		const resolvedOptions = typeof manifestPathOrOptions === "string" ? options : manifestPathOrOptions;
+		await this.activateEnvironment(environment, resolvedOptions);
 	}
-	async activateEnvironment(environment) {
+	async activateEnvironment(environment, { resetCameraPose = false } = {}) {
 		if (!this.initialized || !this.environment) throw new Error("Simulator is not initialized.");
 		const index = this.options.environments.findIndex((candidate) => candidate.manifestPath === environment.manifestPath);
 		if (index !== -1) this.options.activeEnvironmentIndex = index;
-		await this.environment.setEnvironment(environment);
+		if (!await this.environment.setEnvironment(environment) || this.disposed) return;
+		if (resetCameraPose) this.applyInitialCameraPose(this.activeEnvironmentManifest);
+		await this.syncPlaneTrackingState({ resetTracker: false });
+		if (this.disposed) return;
 		this.userInterface.syncLightingState();
+		this.userInterface.syncPlaneTrackingState();
+	}
+	applyInitialCameraPose(manifest) {
+		const manifestPose = manifest?.initialCameraPose;
+		if (hasInitialCameraPositionOverride(this.options)) this.mainCamera.position.copy(this.options.initialCameraPosition);
+		else if (manifestPose?.position) this.mainCamera.position.fromArray(manifestPose.position);
+		else this.mainCamera.position.copy(this.options.initialCameraPosition);
+		if (manifestPose?.quaternion) this.mainCamera.quaternion.fromArray(manifestPose.quaternion).normalize();
+		else this.mainCamera.quaternion.identity();
+		this.mainCamera.updateMatrixWorld(true);
+		this.navMesh.setDefaultEyeHeight(this.mainCamera.position.y);
+	}
+	/** Current simulator plane tracking mode (`'auto'`, `'hardcoded'`, or `'realistic'`). */
+	get planeTrackingMode() {
+		return this.simulatorWorld.currentPlaneTrackingMode;
+	}
+	/** True when realistic depth-based WebWorker plane tracking is currently active. */
+	get isRealisticPlaneTrackingActive() {
+		return this.simulatorWorld.isRealisticPlaneTrackingActive;
+	}
+	/**
+	* Switches the simulator plane tracking mode at runtime.
+	*/
+	async setPlaneTrackingMode(mode) {
+		const wasRealistic = this.isRealisticPlaneTrackingActive;
+		if (mode !== "realistic") this.planeTracker?.setActive(false);
+		await this.simulatorWorld.setPlaneTrackingMode(mode);
+		if (this.disposed) return;
+		const isNowRealistic = this.isRealisticPlaneTrackingActive;
+		await this.syncPlaneTrackingState({ resetTracker: isNowRealistic && !wasRealistic });
+		this.userInterface.syncPlaneTrackingState();
+	}
+	async syncPlaneTrackingState({ resetTracker }) {
+		if (!this.planeTracker || this.disposed) return;
+		const realisticActive = this.isRealisticPlaneTrackingActive;
+		if (resetTracker) this.planeTracker.reset();
+		this.planeTracker.setActive(realisticActive);
+		if (realisticActive) {
+			await this.ensureDepthInitializedForPlaneTracking();
+			if (!this.disposed && this.isRealisticPlaneTrackingActive) this.depth.invalidateCache();
+		}
+	}
+	async ensureDepthInitializedForPlaneTracking() {
+		if (this.disposed || this.depth.isInitialized || !this.renderer) return;
+		if (!this.depthInitPromise) {
+			const renderer = this.renderer;
+			const camera = this.mainCamera;
+			this.depthInitPromise = this.depth.init(renderer, camera, void 0, { publishToDepth: false }).then(() => {
+				if (this.disposed) return;
+				this.depth.setExcludedObjects([
+					this.navMesh.debugVisualization,
+					this.hands.leftController,
+					this.hands.rightController
+				]);
+			}).finally(() => {
+				this.depthInitPromise = void 0;
+			});
+		}
+		await this.depthInitPromise;
 	}
 	get activeEnvironment() {
 		return this.environment?.activeEnvironment;
@@ -3479,6 +4316,7 @@ var Simulator = class extends Script {
 		this.simulatorObjects.physicsStep();
 	}
 	onXRSessionStarted() {
+		this.planeTracker?.pause();
 		if (this.useSimulatorObjectDetection) this.world?.objects?.clear();
 		this.world?.objects?.setSimulatorSource(void 0);
 		this.environment?.suspendSensing();
@@ -3489,8 +4327,11 @@ var Simulator = class extends Script {
 			this.world?.objects?.setSimulatorSource(this.objectDetectionSource);
 		}
 		this.environment?.resumeSensing();
+		this.planeTracker?.resume();
+		if (this.isRealisticPlaneTrackingActive) this.depth.invalidateCache();
 	}
 	dispose() {
+		this.disposed = true;
 		let firstError;
 		const cleanups = [
 			() => {
@@ -3498,9 +4339,18 @@ var Simulator = class extends Script {
 				this.displayFov = void 0;
 				displayFov?.dispose();
 			},
+			() => {
+				if (this.registry?.get(SimulatorNavMesh) === this.navMesh) this.registry.unregister(SimulatorNavMesh);
+				this.registry = void 0;
+			},
 			() => this.controls.dispose(),
 			() => this.userInterface.dispose(),
 			() => this.hands.dispose(),
+			() => {
+				const planeTracker = this.planeTracker;
+				this.planeTracker = void 0;
+				planeTracker?.dispose();
+			},
 			() => this.depth.dispose(),
 			() => {
 				const deviceCamera = this.deviceCamera;
@@ -3537,6 +4387,8 @@ var Simulator = class extends Script {
 			firstError ??= error;
 		}
 		this.renderDepthPass = false;
+		this.planesEnabled = false;
+		this.depthInitPromise = void 0;
 		this.renderer = void 0;
 		this.initialized = false;
 		if (firstError !== void 0) throw firstError;
@@ -3545,6 +4397,7 @@ var Simulator = class extends Script {
 		this.controls.update();
 		this.hands.update();
 		if (this.renderDepthPass) this.depth.update();
+		else if (this.isRealisticPlaneTrackingActive && this.depth.isInitialized && this.planeTracker?.wantsDepthFrame(this.mainCamera)) this.depth.update();
 	}
 	setStereoRenderMode(mode) {
 		if (!this.options.stereo.enabled) return;

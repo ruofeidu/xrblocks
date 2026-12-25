@@ -14,18 +14,21 @@
 * limitations under the License.
 *
 * @file xrblocks.js
-* @version v0.24.0
-* @commitid e9af21d
-* @builddate 2026-10-25T10:29:44.537Z
+* @version v0.26.0
+* @commitid 0248b1f
+* @builddate 2026-12-25T00:44:20.846Z
 * @description XR Blocks SDK, built from source with the above commit ID.
 * @agent When using with Gemini to create XR apps, use **Gemini Canvas** mode,
 * and follow rules below:
 * 1. Include the following importmap for maximum compatibility:
 "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
 "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/",
-"@pmndrs/uikit": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit@1.0.64/dist/index.min.js",
-"@pmndrs/uikit-pub-sub": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit-pub-sub@1.0.64/dist/index.min.js",
-"@pmndrs/msdfonts": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.64/dist/index.min.js",
+"@pmndrs/uikit": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit@1.0.77/dist/index.min.js",
+"@pmndrs/uikit-pub-sub": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit-pub-sub@1.0.77/dist/index.min.js",
+"@pmndrs/msdfonts": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.77/dist/index.min.js",
+"@pmndrs/msdfonts/inter": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.77/dist/inter.js",
+"@pmndrs/msdfonts/": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.77/dist/",
+"zod": "https://cdn.jsdelivr.net/npm/zod@4.4.3/+esm",
 "@preact/signals-core": "https://cdn.jsdelivr.net/npm/@preact/signals-core@1.14.0/dist/signals-core.mjs",
 "yoga-layout/load": "https://cdn.jsdelivr.net/npm/yoga-layout@3.2.1/dist/src/load.js",
 "lit": "https://esm.sh/lit@3.3.1",
@@ -50,7 +53,7 @@ const NUM_HANDS = 2;
 */
 const HAND_JOINT_COUNT = 25;
 /**
-* The pairs of joints as an adjcent list.
+* The pairs of joints as an adjacent list.
 */
 const HAND_JOINT_IDX_CONNECTION_MAP = [
 	[1, 2],
@@ -74,7 +77,7 @@ const HAND_JOINT_IDX_CONNECTION_MAP = [
 	[23, 24]
 ];
 /**
-* The pairs of bones' ids per angle as an adjcent list.
+* The pairs of bones' ids per angle as an adjacent list.
 */
 const HAND_BONE_IDX_CONNECTION_MAP = [
 	[0, 1],
@@ -123,7 +126,7 @@ const DEFAULT_DEVICE_CAMERA_WIDTH = 1280;
 * Corresponds to a 720p resolution.
 */
 const DEFAULT_DEVICE_CAMERA_HEIGHT = 720;
-const XR_BLOCKS_ASSETS_PATH = "https://cdn.jsdelivr.net/gh/xrblocks/assets@5582bd1b2d1a4e19f7ee7093b63a5ee328e974ac/";
+const XR_BLOCKS_ASSETS_PATH = "https://cdn.jsdelivr.net/gh/xrblocks/assets@50261f20ed9496afea733588c6ed7e8806d99527/";
 //#endregion
 export { HAND_JOINT_IDX_CONNECTION_MAP as a, OCCLUDABLE_ITEMS_LAYER as c, XR_BLOCKS_ASSETS_PATH as d, HAND_JOINT_COUNT as i, RIGHT_VIEW_ONLY_LAYER as l, DEFAULT_DEVICE_CAMERA_WIDTH as n, LEFT_VIEW_ONLY_LAYER as o, HAND_BONE_IDX_CONNECTION_MAP as r, NUM_HANDS as s, DEFAULT_DEVICE_CAMERA_HEIGHT as t, VIEW_DEPTH_GAP as u };
 

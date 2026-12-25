@@ -14,18 +14,21 @@
 * limitations under the License.
 *
 * @file xrblocks.js
-* @version v0.24.0
-* @commitid e9af21d
-* @builddate 2026-10-25T10:29:44.537Z
+* @version v0.26.0
+* @commitid 0248b1f
+* @builddate 2026-12-25T00:44:20.846Z
 * @description XR Blocks SDK, built from source with the above commit ID.
 * @agent When using with Gemini to create XR apps, use **Gemini Canvas** mode,
 * and follow rules below:
 * 1. Include the following importmap for maximum compatibility:
 "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
 "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/",
-"@pmndrs/uikit": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit@1.0.64/dist/index.min.js",
-"@pmndrs/uikit-pub-sub": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit-pub-sub@1.0.64/dist/index.min.js",
-"@pmndrs/msdfonts": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.64/dist/index.min.js",
+"@pmndrs/uikit": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit@1.0.77/dist/index.min.js",
+"@pmndrs/uikit-pub-sub": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit-pub-sub@1.0.77/dist/index.min.js",
+"@pmndrs/msdfonts": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.77/dist/index.min.js",
+"@pmndrs/msdfonts/inter": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.77/dist/inter.js",
+"@pmndrs/msdfonts/": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.77/dist/",
+"zod": "https://cdn.jsdelivr.net/npm/zod@4.4.3/+esm",
 "@preact/signals-core": "https://cdn.jsdelivr.net/npm/@preact/signals-core@1.14.0/dist/signals-core.mjs",
 "yoga-layout/load": "https://cdn.jsdelivr.net/npm/yoga-layout@3.2.1/dist/src/load.js",
 "lit": "https://esm.sh/lit@3.3.1",
@@ -40,153 +43,7 @@ physical world space, also add locomotion methods like pinch to teleport.
 or generate from primitive shapes of use vox formats for voxels or
 lego-styles.
 */
-import { c as validateUIAppearance, v as registerSemanticControl, y as UIElement } from "./UICard.js";
-//#region src/ui/components/UIScrollView.ts
-const DEFAULT_VIEWPORT_HEIGHT = 240;
-const states$1 = /* @__PURE__ */ new WeakMap();
-/** A vertical viewport for ordinary retained UI children. Offsets use UI units. */
-var UIScrollView = class extends UIElement {
-	constructor({ ariaLabel = "Scroll view", scrollTop = 0, onScroll, style, ...options } = {}) {
-		validateOffset(scrollTop);
-		if (!ariaLabel) throw new Error("UIScrollView requires an accessible name.");
-		super("scroll", {
-			...options,
-			style: {
-				width: "100%",
-				height: DEFAULT_VIEWPORT_HEIGHT,
-				...style
-			}
-		});
-		this.name = "UIScrollView";
-		this._clientHeight = 0;
-		this._scrollHeight = 0;
-		this.measured = false;
-		this.ariaLabel = ariaLabel;
-		this._scrollTop = Math.max(0, scrollTop);
-		this.onScroll = onScroll;
-		states$1.set(this, {
-			updateLayout: (height, contentHeight) => {
-				this._clientHeight = height;
-				this._scrollHeight = contentHeight;
-				this.measured = true;
-				this.scrollTo(this._scrollTop);
-			},
-			clearLayout: () => {
-				this.measured = false;
-				this._clientHeight = 0;
-				this._scrollHeight = 0;
-			}
-		});
-		registerSemanticControl(this, {
-			kind: "scroll",
-			isDisabled: () => !this.ready,
-			activate: () => {},
-			scroll: {
-				getOffset: () => this.scrollTop,
-				getViewportHeight: () => this.clientHeight,
-				projectPoint: (point) => states$1.get(this)?.binding?.projectPoint(point),
-				scrollBy: (delta) => this.scrollBy(delta),
-				scrollbarHit: (point) => states$1.get(this)?.binding?.scrollbarHit?.(point)
-			}
-		});
-	}
-	get ready() {
-		return this.measured && states$1.get(this)?.binding !== void 0;
-	}
-	get scrollTop() {
-		return this._scrollTop;
-	}
-	set scrollTop(offset) {
-		this.scrollTo(offset);
-	}
-	get clientHeight() {
-		return this._clientHeight;
-	}
-	get scrollHeight() {
-		return this._scrollHeight;
-	}
-	get maxScrollTop() {
-		return Math.max(0, this.scrollHeight - this.clientHeight);
-	}
-	/** Sets a clamped offset. Before layout, retains the requested initial offset. */
-	scrollTo(offset) {
-		validateOffset(offset);
-		const next = this.measured ? Math.min(this.maxScrollTop, Math.max(0, offset)) : Math.max(0, offset);
-		states$1.get(this)?.binding?.applyOffset(next);
-		if (next === this._scrollTop) return;
-		this._scrollTop = next;
-		this.markUIDirty();
-		this.onScroll?.(next);
-	}
-	/** Returns whether a measured viewport actually moved. */
-	scrollBy(delta) {
-		validateOffset(delta);
-		if (!this.ready) return false;
-		const previous = this.scrollTop;
-		this.scrollTo(previous + delta);
-		return previous !== this.scrollTop;
-	}
-	/** Minimally reveals a descendant after its mounted layout is ready. */
-	reveal(child) {
-		let parent = child.parent;
-		while (parent && parent !== this) parent = parent.parent;
-		if (parent !== this) throw new Error("UIScrollView.reveal requires a descendant UI element.");
-		const binding = states$1.get(this)?.binding;
-		if (!this.ready || !binding) throw new Error("UIScrollView.reveal requires a mounted layout.");
-		binding.reveal(child);
-	}
-};
-function bindScrollView(view, binding) {
-	const state = states$1.get(view);
-	state.binding = binding;
-	return () => {
-		if (state.binding !== binding) return;
-		state.binding = void 0;
-		state.clearLayout();
-	};
-}
-function updateScrollViewLayout(view, height, contentHeight) {
-	if (!Number.isFinite(height) || !Number.isFinite(contentHeight) || height < 0 || contentHeight < 0) throw new Error("UIScrollView requires finite, nonnegative layout extents.");
-	states$1.get(view).updateLayout(height, Math.max(height, contentHeight));
-}
-function validateOffset(offset) {
-	if (!Number.isFinite(offset)) throw new Error("UIScrollView offsets must be finite.");
-}
-//#endregion
-//#region src/ui/internal/PanelBackfaceVisibility.ts
-/**
-* Marks a mesh as a panel back-face layer (rendered with `THREE.BackSide`) so
-* it can be skipped while the camera cannot see it. See `GradientPanel`.
-*/
-const PANEL_BACKFACE_MARKER = "xrblocksPanelBackface";
-/**
-* Whether the camera is on the side of the panel's front face (the side its
-* local +z normal points toward).
-*
-* This matches three's culling exactly: a `FrontSide` plane draws when the
-* camera faces its normal and a `BackSide` plane draws when it does not,
-* including for mirrored (negative-determinant) `matrixWorld` — three flips
-* the rasterized front face to compensate for the mirrored winding.
-*/
-function isCameraFacingPanelFront(panel, camera) {
-	const panelMatrix = panel.matrixWorld.elements;
-	const cameraMatrix = camera.matrixWorld.elements;
-	const dx = cameraMatrix[12] - panelMatrix[12];
-	const dy = cameraMatrix[13] - panelMatrix[13];
-	const dz = cameraMatrix[14] - panelMatrix[14];
-	return panelMatrix[8] * dx + panelMatrix[9] * dy + panelMatrix[10] * dz > 0;
-}
-/**
-* Hides panel back-face layers while the camera is in front of their panel.
-* From the front they are backface-culled at raster time (0 px painted) but
-* still cost a draw call per view; from behind they draw as usual.
-*/
-function updatePanelBackfaceVisibility(root, camera) {
-	root.traverse((object) => {
-		if (object.userData["xrblocksPanelBackface"]) object.visible = !isCameraFacingPanelFront(object, camera);
-	});
-}
-//#endregion
+import { B as isUIElement, M as UIElement, S as registerSemanticControl, V as markUIElementDirty, _ as validateUIAppearance } from "./PanelBackfaceVisibility.js";
 //#region src/ui/components/UIOverlay.ts
 /** A view-space UI root. World transforms have no rendering effect. */
 var UIOverlay = class extends UIElement {
@@ -197,6 +54,121 @@ var UIOverlay = class extends UIElement {
 		this.appearance = appearance;
 	}
 };
+//#endregion
+//#region src/ui/components/UIButton.ts
+/** A semantic button that activates after a valid captured press and release. */
+var UIButton = class extends UIElement {
+	constructor({ label, icon, ariaLabel, disabled = false, onClick, children, ...options } = {}) {
+		if (typeof disabled !== "boolean") throw new Error("UIButton disabled must be a boolean.");
+		if (children?.length && (label !== void 0 || icon !== void 0)) throw new Error("UIButton convenience label/icon content cannot be combined with children.");
+		if (!ariaLabel && !label) throw new Error("UIButton requires ariaLabel when it has no text label.");
+		super("button", {
+			...options,
+			children
+		});
+		this.name = "UIButton";
+		this._disabled = false;
+		this._label = label;
+		this._icon = icon;
+		this._ariaLabel = ariaLabel;
+		this._disabled = disabled;
+		this.onClick = onClick;
+		registerSemanticControl(this, {
+			kind: "button",
+			isDisabled: () => this._disabled,
+			activate: () => this.onClick?.()
+		});
+	}
+	get label() {
+		return this._label;
+	}
+	set label(value) {
+		this.assertConvenienceContent(value);
+		const previous = this._label;
+		this._label = value;
+		try {
+			this.assertAccessibleName();
+		} catch (error) {
+			this._label = previous;
+			throw error;
+		}
+		this.markUIDirty();
+	}
+	get icon() {
+		return this._icon;
+	}
+	set icon(value) {
+		this.assertConvenienceContent(value);
+		this._icon = value;
+		this.assertAccessibleName();
+		this.markUIDirty();
+	}
+	get ariaLabel() {
+		return this._ariaLabel ?? this._label;
+	}
+	set ariaLabel(value) {
+		const previous = this._ariaLabel;
+		this._ariaLabel = value;
+		try {
+			this.assertAccessibleName();
+		} catch (error) {
+			this._ariaLabel = previous;
+			throw error;
+		}
+		this.markUIDirty();
+	}
+	get disabled() {
+		return this._disabled;
+	}
+	set disabled(value) {
+		if (typeof value !== "boolean") throw new Error("UIButton disabled must be a boolean.");
+		if (value === this._disabled) return;
+		this._disabled = value;
+		this.markUIDirty();
+	}
+	onObjectSelectStart(event) {
+		event.stopPropagation();
+		event.stopGlobalPropagation();
+	}
+	onObjectSelectEnd(event) {
+		event.stopPropagation();
+		event.stopGlobalPropagation();
+	}
+	add(...objects) {
+		if (objects.some(isUIElement) && (this._label !== void 0 || this._icon !== void 0)) throw new Error("UIButton convenience label/icon content cannot be combined with children.");
+		return super.add(...objects);
+	}
+	assertConvenienceContent(value) {
+		if (this.children.some(isUIElement) && value !== void 0) throw new Error("UIButton convenience label/icon content cannot be combined with children.");
+	}
+	assertAccessibleName() {
+		if (!this._ariaLabel && !this._label) throw new Error("UIButton requires an accessible name.");
+	}
+};
+//#endregion
+//#region src/ui/components/UIPanel.ts
+/** A passive flex-layout and visual grouping element. */
+var UIPanel = class extends UIElement {
+	constructor({ appearance = "none", ...options } = {}) {
+		validateUIPanelAppearance(appearance);
+		super("panel", options);
+		this.name = "UIPanel";
+		this._appearance = appearance;
+	}
+	get appearance() {
+		return this._appearance;
+	}
+	set appearance(value) {
+		validateUIPanelAppearance(value);
+		if (value === this._appearance) return;
+		this._appearance = value;
+		this.markUIDirty();
+		for (const child of this.children) if (isUIElement(child)) markUIElementDirty(child);
+	}
+};
+function validateUIPanelAppearance(value) {
+	if (value !== "none" && value !== "raised" && value !== "cluster") throw new Error(`Invalid UI panel appearance "${String(value)}".`);
+}
 //#endregion
 //#region src/ui/components/UIText.ts
 /** Text content in a card or overlay layout. */
@@ -281,6 +253,14 @@ var UITextInput = class extends UIElement {
 		});
 	}
 	/** Whether a mounted backend can currently accept editing operations. */
+	onObjectSelectStart(event) {
+		event.stopPropagation();
+		event.stopGlobalPropagation();
+	}
+	onObjectSelectEnd(event) {
+		event.stopPropagation();
+		event.stopGlobalPropagation();
+	}
 	get ready() {
 		return this.binding?.isReady() ?? false;
 	}
@@ -483,6 +463,6 @@ function validateMaxLength(value) {
 	if (!Number.isInteger(value) || value < 0) throw new Error("UITextInput maxLength must be a nonnegative integer or undefined.");
 }
 //#endregion
-export { UIOverlay as a, UIScrollView as c, UIText as i, bindScrollView as l, bindTextInput as n, PANEL_BACKFACE_MARKER as o, normalizeTextInputValue as r, updatePanelBackfaceVisibility as s, UITextInput as t, updateScrollViewLayout as u };
+export { UIPanel as a, UIText as i, bindTextInput as n, UIButton as o, normalizeTextInputValue as r, UIOverlay as s, UITextInput as t };
 
 //# sourceMappingURL=UITextInput.js.map

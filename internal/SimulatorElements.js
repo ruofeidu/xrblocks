@@ -14,18 +14,21 @@
 * limitations under the License.
 *
 * @file xrblocks.js
-* @version v0.24.0
-* @commitid e9af21d
-* @builddate 2026-10-25T10:29:44.537Z
+* @version v0.26.0
+* @commitid 0248b1f
+* @builddate 2026-12-25T00:44:20.846Z
 * @description XR Blocks SDK, built from source with the above commit ID.
 * @agent When using with Gemini to create XR apps, use **Gemini Canvas** mode,
 * and follow rules below:
 * 1. Include the following importmap for maximum compatibility:
 "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
 "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/",
-"@pmndrs/uikit": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit@1.0.64/dist/index.min.js",
-"@pmndrs/uikit-pub-sub": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit-pub-sub@1.0.64/dist/index.min.js",
-"@pmndrs/msdfonts": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.64/dist/index.min.js",
+"@pmndrs/uikit": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit@1.0.77/dist/index.min.js",
+"@pmndrs/uikit-pub-sub": "https://cdn.jsdelivr.net/npm/@pmndrs/uikit-pub-sub@1.0.77/dist/index.min.js",
+"@pmndrs/msdfonts": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.77/dist/index.min.js",
+"@pmndrs/msdfonts/inter": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.77/dist/inter.js",
+"@pmndrs/msdfonts/": "https://cdn.jsdelivr.net/npm/@pmndrs/msdfonts@1.0.77/dist/",
+"zod": "https://cdn.jsdelivr.net/npm/zod@4.4.3/+esm",
 "@preact/signals-core": "https://cdn.jsdelivr.net/npm/@preact/signals-core@1.14.0/dist/signals-core.mjs",
 "yoga-layout/load": "https://cdn.jsdelivr.net/npm/yoga-layout@3.2.1/dist/src/load.js",
 "lit": "https://esm.sh/lit@3.3.1",
@@ -41,8 +44,8 @@ or generate from primitive shapes of use vox formats for voxels or
 lego-styles.
 */
 import { d as XR_BLOCKS_ASSETS_PATH } from "./constants.js";
-import { a as SetSimulatorModeEvent, i as ShowSimulatorInstructionsEvent, n as SimulatorHandPose, o as SimulatorHandPoseChangeRequestEvent, r as SetSimulatorHandPhysicsEvent, s as SetSimulatorEnvironmentEvent, t as SIMULATOR_HAND_POSE_NAMES } from "./HandPoses.js";
-import { n as SetSimulatorTimeOfDayEvent, t as SetSimulatorDayNightEvent } from "./SimulatorLightingEvents.js";
+import { a as SetSimulatorPlaneTrackingModeEvent, c as SetSimulatorModeEvent, d as SimulatorHandPoseChangeRequestEvent, f as SetSimulatorEnvironmentEvent, i as SetSimulatorTwoFingerWalkEvent, l as SetSimulatorDayNightEvent, n as SimulatorHandPose, o as SetSimulatorHandPhysicsEvent, r as SetSimulatorTouchJoystickEvent, s as ShowSimulatorInstructionsEvent, t as SIMULATOR_HAND_POSE_NAMES, u as SetSimulatorTimeOfDayEvent } from "./HandPoses.js";
+import * as THREE from "three";
 import { LitElement, css, html } from "lit";
 import { customElement } from "lit/decorators/custom-element.js";
 import { property } from "lit/decorators/property.js";
@@ -408,7 +411,26 @@ __decorate([property()], SimulatorInstructions.prototype, "step", void 0);
 SimulatorInstructions = __decorate([customElement("xrblocks-simulator-instructions")], SimulatorInstructions);
 //#endregion
 //#region src/simulator/internal/interface/instructions/SimulatorOverlayInstructions.ts
-function getOverlayInstructionsForMode(mode) {
+function getOverlayInstructionsForMode(mode, touch = false, touchJoystick = false, twoFingerWalk = true) {
+	if (touch && mode === "User") {
+		const move = [];
+		if (touchJoystick) move.push({
+			keys: ["Joystick"],
+			label: "Move"
+		});
+		if (twoFingerWalk) move.push({
+			keys: ["Two fingers"],
+			label: "Drag to move"
+		});
+		const rows = [[{
+			keys: ["One finger"],
+			label: "Drag to look around"
+		}, {
+			keys: ["Tap"],
+			label: "Select"
+		}]];
+		return move.length ? [...rows, move] : rows;
+	}
 	switch (mode) {
 		case "Navigation": return [[{
 			keys: [
@@ -489,6 +511,8 @@ let SimulatorOverlayInstructions = class SimulatorOverlayInstructions extends Li
 	constructor(..._args) {
 		super(..._args);
 		this.simulatorMode = "User";
+		this.touchJoystick = false;
+		this.twoFingerWalk = true;
 		this.visible = false;
 	}
 	static {
@@ -553,6 +577,8 @@ let SimulatorOverlayInstructions = class SimulatorOverlayInstructions extends Li
       font-size: 0.85rem;
       font-weight: 600;
       line-height: 1;
+      white-space: nowrap;
+      flex-shrink: 0;
       text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
       box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
     }
@@ -578,7 +604,8 @@ let SimulatorOverlayInstructions = class SimulatorOverlayInstructions extends Li
     `;
 	}
 	render() {
-		const rows = getOverlayInstructionsForMode(this.simulatorMode);
+		const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+		const rows = getOverlayInstructionsForMode(this.simulatorMode, touch, this.touchJoystick, this.twoFingerWalk);
 		return html`
       ${rows.map((row) => html`<div class="row">
             ${row.map((item) => this.renderGroup(item))}
@@ -587,6 +614,8 @@ let SimulatorOverlayInstructions = class SimulatorOverlayInstructions extends Li
 	}
 };
 __decorate([property({ type: String })], SimulatorOverlayInstructions.prototype, "simulatorMode", void 0);
+__decorate([property({ type: Boolean })], SimulatorOverlayInstructions.prototype, "touchJoystick", void 0);
+__decorate([property({ type: Boolean })], SimulatorOverlayInstructions.prototype, "twoFingerWalk", void 0);
 __decorate([property({
 	type: Boolean,
 	reflect: true
@@ -1166,10 +1195,36 @@ let SimulatorSettingsPanel = class SimulatorSettingsPanel extends LitElement {
 		this.instructionsEnabled = false;
 		this.handPhysicsAvailable = false;
 		this.handPhysicsEnabled = false;
+		this.touchJoystickAvailable = false;
+		this.touchJoystickEnabled = false;
+		this.twoFingerWalkAvailable = false;
+		this.twoFingerWalkEnabled = false;
 		this.dayNightAvailable = false;
 		this.dayNightEnabled = false;
 		this.timeOfDay = 0;
+		this.planeTrackingAvailable = false;
+		this.planeTrackingMode = "auto";
 		this._isOpen = false;
+		this._onDocumentPointerDown = (event) => {
+			if (event.composedPath().includes(this)) return;
+			event.stopPropagation();
+			event.preventDefault();
+			this._setOpen(false);
+			document.addEventListener("click", this._swallowClick, { capture: true });
+			document.addEventListener("pointerdown", this._stopSwallowingClick, { capture: true });
+		};
+		this._swallowClick = (event) => {
+			event.stopPropagation();
+			event.preventDefault();
+			this._stopSwallowingClick();
+		};
+		this._stopSwallowingClick = () => {
+			document.removeEventListener("click", this._swallowClick, { capture: true });
+			document.removeEventListener("pointerdown", this._stopSwallowingClick, { capture: true });
+		};
+		this._onDocumentKeyDown = (event) => {
+			if (event.key === "Escape") this._setOpen(false);
+		};
 	}
 	static {
 		this.styles = css`
@@ -1358,7 +1413,22 @@ let SimulatorSettingsPanel = class SimulatorSettingsPanel extends LitElement {
   `;
 	}
 	_togglePanel() {
-		this._isOpen = !this._isOpen;
+		this._setOpen(!this._isOpen);
+	}
+	_setOpen(open) {
+		this._isOpen = open;
+		if (open) {
+			document.addEventListener("pointerdown", this._onDocumentPointerDown, { capture: true });
+			document.addEventListener("keydown", this._onDocumentKeyDown);
+		} else {
+			document.removeEventListener("pointerdown", this._onDocumentPointerDown, { capture: true });
+			document.removeEventListener("keydown", this._onDocumentKeyDown);
+		}
+	}
+	disconnectedCallback() {
+		this._setOpen(false);
+		this._stopSwallowingClick();
+		super.disconnectedCallback();
 	}
 	_onEnvironmentChange(e) {
 		const select = e.target;
@@ -1376,6 +1446,16 @@ let SimulatorSettingsPanel = class SimulatorSettingsPanel extends LitElement {
 		this.handPhysicsEnabled = input.checked;
 		this.dispatchEvent(new SetSimulatorHandPhysicsEvent(this.handPhysicsEnabled));
 	}
+	_onTouchJoystickChange(e) {
+		const input = e.target;
+		this.touchJoystickEnabled = input.checked;
+		this.dispatchEvent(new SetSimulatorTouchJoystickEvent(this.touchJoystickEnabled));
+	}
+	_onTwoFingerWalkChange(e) {
+		const input = e.target;
+		this.twoFingerWalkEnabled = input.checked;
+		this.dispatchEvent(new SetSimulatorTwoFingerWalkEvent(this.twoFingerWalkEnabled));
+	}
 	_onDayNightChange(e) {
 		const input = e.target;
 		this.dayNightEnabled = input.checked;
@@ -1387,8 +1467,13 @@ let SimulatorSettingsPanel = class SimulatorSettingsPanel extends LitElement {
 		this.timeOfDay = parseFloat(input.value);
 		this.dispatchEvent(new SetSimulatorTimeOfDayEvent(this.timeOfDay));
 	}
+	_onPlaneTrackingModeChange(e) {
+		const mode = e.target.value;
+		this.planeTrackingMode = mode;
+		this.dispatchEvent(new SetSimulatorPlaneTrackingModeEvent(mode));
+	}
 	_onShowInstructions() {
-		this._isOpen = false;
+		this._setOpen(false);
 		this.dispatchEvent(new ShowSimulatorInstructionsEvent(this.simulatorMode));
 	}
 	render() {
@@ -1485,6 +1570,34 @@ let SimulatorSettingsPanel = class SimulatorSettingsPanel extends LitElement {
                 </div>
               </div>
             ` : ""}
+        ${this.planeTrackingAvailable ? html`
+              <div class="form-group">
+                <label>Plane Tracking</label>
+                <select @change=${this._onPlaneTrackingModeChange}>
+                  ${[
+			{
+				label: "Auto",
+				value: "auto"
+			},
+			{
+				label: "Hardcoded",
+				value: "hardcoded"
+			},
+			{
+				label: "Realistic (Depth)",
+				value: "realistic"
+			}
+		].map((mode) => html`
+                      <option
+                        value=${mode.value}
+                        ?selected=${mode.value === this.planeTrackingMode}
+                      >
+                        ${mode.label}
+                      </option>
+                    `)}
+                </select>
+              </div>
+            ` : ""}
 
         <div class="form-group">
           <label class="checkbox-label">
@@ -1498,6 +1611,30 @@ let SimulatorSettingsPanel = class SimulatorSettingsPanel extends LitElement {
           </label>
         </div>
 
+        ${this.touchJoystickAvailable ? html`
+              <div class="form-group">
+                <label class="checkbox-label">
+                  <span>Touch Joystick</span>
+                  <input
+                    type="checkbox"
+                    .checked=${this.touchJoystickEnabled}
+                    @change=${this._onTouchJoystickChange}
+                  />
+                </label>
+              </div>
+            ` : ""}
+        ${this.twoFingerWalkAvailable ? html`
+              <div class="form-group">
+                <label class="checkbox-label">
+                  <span>Two-Finger Move</span>
+                  <input
+                    type="checkbox"
+                    .checked=${this.twoFingerWalkEnabled}
+                    @change=${this._onTwoFingerWalkChange}
+                  />
+                </label>
+              </div>
+            ` : ""}
         ${this.instructionsEnabled ? html`
               <div class="form-group">
                 <button
@@ -1518,11 +1655,125 @@ __decorate([property({ type: String })], SimulatorSettingsPanel.prototype, "simu
 __decorate([property({ type: Boolean })], SimulatorSettingsPanel.prototype, "instructionsEnabled", void 0);
 __decorate([property({ type: Boolean })], SimulatorSettingsPanel.prototype, "handPhysicsAvailable", void 0);
 __decorate([property({ type: Boolean })], SimulatorSettingsPanel.prototype, "handPhysicsEnabled", void 0);
+__decorate([property({ type: Boolean })], SimulatorSettingsPanel.prototype, "touchJoystickAvailable", void 0);
+__decorate([property({ type: Boolean })], SimulatorSettingsPanel.prototype, "touchJoystickEnabled", void 0);
+__decorate([property({ type: Boolean })], SimulatorSettingsPanel.prototype, "twoFingerWalkAvailable", void 0);
+__decorate([property({ type: Boolean })], SimulatorSettingsPanel.prototype, "twoFingerWalkEnabled", void 0);
 __decorate([property({ type: Boolean })], SimulatorSettingsPanel.prototype, "dayNightAvailable", void 0);
 __decorate([property({ type: Boolean })], SimulatorSettingsPanel.prototype, "dayNightEnabled", void 0);
 __decorate([property({ type: Number })], SimulatorSettingsPanel.prototype, "timeOfDay", void 0);
+__decorate([property({ type: Boolean })], SimulatorSettingsPanel.prototype, "planeTrackingAvailable", void 0);
+__decorate([property({ type: String })], SimulatorSettingsPanel.prototype, "planeTrackingMode", void 0);
 __decorate([state()], SimulatorSettingsPanel.prototype, "_isOpen", void 0);
 SimulatorSettingsPanel = __decorate([customElement("xrblocks-simulator-settings")], SimulatorSettingsPanel);
+//#endregion
+//#region src/simulator/internal/interface/ui/SimulatorTouchJoystick.ts
+/** Thumb travel from the center to full deflection, in CSS pixels. */
+const MAX_TRAVEL = 40;
+let SimulatorTouchJoystick = class SimulatorTouchJoystick extends LitElement {
+	constructor(..._args) {
+		super(..._args);
+		this.axes = new THREE.Vector2();
+		this.center = {
+			x: 0,
+			y: 0
+		};
+		this.onPointerDown = (event) => {
+			if (this.pointerId !== void 0) return;
+			event.preventDefault();
+			this.pointerId = event.pointerId;
+			this.toggleAttribute("active", true);
+			this.setPointerCapture(event.pointerId);
+			const rect = this.getBoundingClientRect();
+			this.center = {
+				x: rect.left + rect.width / 2,
+				y: rect.top + rect.height / 2
+			};
+			this.onPointerMove(event);
+		};
+		this.onPointerMove = (event) => {
+			if (event.pointerId !== this.pointerId) return;
+			const offset = new THREE.Vector2(event.clientX - this.center.x, event.clientY - this.center.y).clampLength(0, MAX_TRAVEL);
+			this.axes.copy(offset).divideScalar(MAX_TRAVEL);
+			this.moveThumb(offset);
+		};
+		this.release = (event) => {
+			if (event && event.pointerId !== this.pointerId) return;
+			this.pointerId = void 0;
+			this.toggleAttribute("active", false);
+			this.axes.set(0, 0);
+			this.moveThumb(this.axes);
+		};
+	}
+	static {
+		this.styles = css`
+    :host {
+      position: fixed;
+      left: 1.5rem;
+      bottom: 6rem;
+      z-index: 9999;
+      width: 7rem;
+      height: 7rem;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      opacity: 0.4;
+      transition: opacity 0.2s ease;
+    }
+
+    :host([active]) {
+      opacity: 1;
+    }
+
+    .base {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.6);
+      background: rgba(0, 0, 0, 0.3);
+      backdrop-filter: blur(4px);
+    }
+
+    .thumb {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 3rem;
+      height: 3rem;
+      margin: -1.5rem 0 0 -1.5rem;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.85);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+    }
+  `;
+	}
+	connectedCallback() {
+		super.connectedCallback();
+		this.addEventListener("pointerdown", this.onPointerDown);
+		this.addEventListener("pointermove", this.onPointerMove);
+		this.addEventListener("pointerup", this.release);
+		this.addEventListener("pointercancel", this.release);
+		this.addEventListener("lostpointercapture", this.release);
+	}
+	disconnectedCallback() {
+		this.removeEventListener("pointerdown", this.onPointerDown);
+		this.removeEventListener("pointermove", this.onPointerMove);
+		this.removeEventListener("pointerup", this.release);
+		this.removeEventListener("pointercancel", this.release);
+		this.removeEventListener("lostpointercapture", this.release);
+		this.release();
+		super.disconnectedCallback();
+	}
+	moveThumb({ x, y }) {
+		const thumb = this.renderRoot.querySelector(".thumb");
+		if (thumb) thumb.style.transform = `translate(${x}px, ${y}px)`;
+	}
+	render() {
+		return html`<div class="base"></div>
+      <div class="thumb"></div>`;
+	}
+};
+SimulatorTouchJoystick = __decorate([customElement("xrblocks-simulator-touch-joystick")], SimulatorTouchJoystick);
 //#endregion
 
 //# sourceMappingURL=SimulatorElements.js.map
